@@ -28,7 +28,7 @@ public final class Settings {
     static final int[] ZOOMS = {40, 72, 128, MiniTexture.REACH};
 
     public static final ModConfigSpec SPEC;
-    public static final ModConfigSpec.BooleanValue MINIMAP, ROTATE, COORDINATES, BIOME, HOSTILE, CALM, PLAYERS, IN_WORLD, DEATH, CAVES;
+    public static final ModConfigSpec.BooleanValue MINIMAP, ROTATE, COORDINATES, BIOME, HOSTILE, CALM, PLAYERS, IN_WORLD, DEATH, RECEIVE, CAVES;
     public static final ModConfigSpec.EnumValue<Corner> CORNER;
     public static final ModConfigSpec.EnumValue<Size> SIZE;
     public static final ModConfigSpec.IntValue ZOOM;
@@ -55,6 +55,7 @@ public final class Settings {
         b.translation("binnacle.configuration.waypoints").push("waypoints");
         IN_WORLD = b.translation("binnacle.configuration.in_world").define("in_world", true);
         DEATH = b.translation("binnacle.configuration.death").define("death", true);
+        RECEIVE = b.translation("binnacle.configuration.receive").define("receive", true);
         b.pop();
         SPEC = b.build();
     }

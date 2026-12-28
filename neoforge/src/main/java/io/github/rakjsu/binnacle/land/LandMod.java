@@ -1,6 +1,7 @@
 package io.github.rakjsu.binnacle.land;
 
 import io.github.rakjsu.binnacle.core.land.Land;
+import io.github.rakjsu.binnacle.share.ShareNet;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -26,11 +27,15 @@ public final class LandMod {
     public LandMod(IEventBus mod, ModContainer container) {
         container.registerConfig(ModConfig.Type.SERVER, LandRules.SPEC);
         mod.addListener(LandNet::register);
+        mod.addListener(ShareNet::register);
         mod.addListener((RegisterTicketControllersEvent e) -> e.register(Loader.TICKETS));
         mod.addListener((ModConfigEvent.Reloading e) -> {
             LandServer s = LandServer.get();
             var server = ServerLifecycleHooks.getCurrentServer();
-            if (e.getConfig().getSpec() == LandRules.SPEC && server != null) server.execute(() -> server.getPlayerList().getPlayers().forEach(LandNet::caves));
+            if (e.getConfig().getSpec() == LandRules.SPEC && server != null) server.execute(() -> server.getPlayerList().getPlayers().forEach(p -> {
+                LandNet.caves(p);
+                ShareNet.rule(p);
+            }));
             if (e.getConfig().getSpec() == LandRules.SPEC && s != null) s.server.execute(() -> {
                 s.limits();
                 Loader.start(s);
@@ -41,6 +46,7 @@ public final class LandMod {
         game.addListener((ServerStoppedEvent e) -> {
             LandServer.close();
             LandNet.close();
+            ShareNet.close();
         });
         game.addListener(LandCommands::register);
         game.addListener((PlayerEvent.PlayerChangedDimensionEvent e) -> LandNet.gone(e.getEntity().getUUID()));
@@ -58,6 +64,7 @@ public final class LandMod {
         if (p instanceof FakePlayer) return;
         LandNet.hello(p);
         LandNet.caves(p);
+        ShareNet.rule(p);
         if (s == null) return;
         Land.Owner o = s.land.meet(p.getUUID(), p.getGameProfile().getName(), System.currentTimeMillis());
         s.changed();
@@ -67,6 +74,7 @@ public final class LandMod {
 
     private static void left(ServerPlayer p) {
         LandServer s = LandServer.get();
+        ShareNet.left(p.getUUID());
         if (s == null || p instanceof FakePlayer) return;
         LandNet.left(p.getUUID());
         s.bypass.remove(p.getUUID());

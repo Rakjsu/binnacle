@@ -1,6 +1,7 @@
 package io.github.rakjsu.binnacle.land;
 
 import io.github.rakjsu.binnacle.core.land.Land;
+import io.github.rakjsu.binnacle.share.Patience;
 import io.netty.buffer.ByteBuf;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -117,21 +118,12 @@ public final class LandNet {
     /** Each owner's number in this session: shorter than the name. */
     private static final Map<Land.Owner, Integer> NUMBERS = new LinkedHashMap<>();
 
-    /** How many requests each player has left: refills one per tick, up to {@link #BURST}. No human gets close; a malicious program does. */
-    private static final Map<UUID, long[]> PATIENCE = new HashMap<>();
-    private static final int BURST = 40, WATCH_COST = 20;
+    private static final Patience PATIENCE = new Patience();
+    private static final int WATCH_COST = 20;
 
     private LandNet() {}
 
-    private static boolean patient(LandServer s, ServerPlayer p, int cost) {
-        long now = s.server.getTickCount();
-        long[] left = PATIENCE.computeIfAbsent(p.getUUID(), k -> new long[] {BURST, now});
-        left[0] = Math.min(BURST, left[0] + now - left[1]);
-        left[1] = now;
-        if (left[0] < cost) return false;
-        left[0] -= cost;
-        return true;
-    }
+    private static boolean patient(LandServer s, ServerPlayer p, int cost) { return PATIENCE.spend(p.getUUID(), cost, s.server.getTickCount()); }
 
     static void register(RegisterPayloadHandlersEvent e) {
         var r = e.registrar("1").optional();
@@ -164,7 +156,7 @@ public final class LandNet {
 
     static void left(UUID who) {
         gone(who);
-        PATIENCE.remove(who);
+        PATIENCE.forget(who);
     }
 
     static void close() {

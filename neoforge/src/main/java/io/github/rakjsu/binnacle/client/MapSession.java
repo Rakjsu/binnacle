@@ -187,11 +187,13 @@ public final class MapSession {
             Marks.close();
             Creatures.close();
             LandView.forget();
+            Sharing.forget();
         } else {
             of(level).work();
             LocalPlayer p = Minecraft.getInstance().player;
             if (p != null) {
                 Marks.tick(p);
+                Sharing.tick();
                 Creatures.tick(level, p);
             }
         }

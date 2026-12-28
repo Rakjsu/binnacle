@@ -69,6 +69,24 @@ public final class Minimap {
 
     private Minimap() {}
 
+    /** Where the free space of the minimap corner starts. */
+    static int edge(GuiGraphics g) {
+        Minecraft mc = Minecraft.getInstance();
+        Settings.Corner corner = Settings.CORNER.get();
+        if (!Settings.MINIMAP.get()) return corner.bottom() ? g.guiHeight() - 24 : 1 + (corner == Settings.Corner.TOP_RIGHT ? effects(mc.player) : 0);
+        int top = top(g, corner, mc.player);
+        return corner.bottom() ? top : top + 2 * Settings.SIZE.get().radius + 2 + below();
+    }
+
+    /** The height of the plaques below the ring. */
+    private static int below() { return (Settings.COORDINATES.get() ? 15 : 0) + (Settings.BIOME.get() ? 15 : 0); }
+
+    private static int top(GuiGraphics g, Settings.Corner corner, LocalPlayer p) {
+        int high = 2 * Settings.SIZE.get().radius + 2 + below();
+        int top = corner.bottom() ? g.guiHeight() - high - MARGIN : MARGIN;
+        return corner == Settings.Corner.TOP_RIGHT ? Math.max(0, Math.min(top + effects(p), g.guiHeight() - high)) : top;
+    }
+
     public static void render(GuiGraphics g, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer p = mc.player;
@@ -83,9 +101,8 @@ public final class Minimap {
         Settings.Size size = Settings.SIZE.get();
         Settings.Corner corner = Settings.CORNER.get();
         boolean showPlace = Settings.COORDINATES.get(), named = Settings.BIOME.get();
-        int r = size.radius, side = 2 * r + 2, below = (showPlace ? 15 : 0) + (named ? 15 : 0);
-        int left = corner.right() ? g.guiWidth() - side - MARGIN : MARGIN, top = corner.bottom() ? g.guiHeight() - side - below - MARGIN : MARGIN;
-        if (corner == Settings.Corner.TOP_RIGHT) top = Math.max(0, Math.min(top + effects(p), g.guiHeight() - side - below));
+        int r = size.radius, side = 2 * r + 2;
+        int left = corner.right() ? g.guiWidth() - side - MARGIN : MARGIN, top = top(g, corner, p);
         float cx = left + r + .5f, cy = top + r + .5f, inner = r - BAND + 1;
         double x = Mth.lerp(part, p.xo, p.getX()), z = Mth.lerp(part, p.zo, p.getZ());
         float yaw = p.getViewYRot(part), turn = Settings.ROTATE.get() ? 180 - yaw : 0;
@@ -203,6 +220,7 @@ public final class Minimap {
 
     /** Language or textures changed. */
     static void forgetTexts() {
+        Sharing.words();
         fresh = true;
         px = Integer.MIN_VALUE;
         lastBiome = null;

@@ -47,6 +47,9 @@ final class Art {
         p.color = -1;
     }
 
+    /** The gold ring around a place someone sent. */
+    static void ring(Pieces p, float x, float y) { p.piece(x - 9.5f, y - 9.5f, 19, 19, 440, 80, 19, 19); }
+
     /** A creature: outline, body and spot, in its egg colours. A hostile one has points and a red outline. */
     static void creature(Pieces p, float x, float y, boolean hostile, int base, int spot) {
         float v = hostile ? 70 : 60;

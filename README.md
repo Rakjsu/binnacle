@@ -35,6 +35,10 @@ It is **not an x-ray**: only floors you could walk to from where you stand show 
 
 Press `B` where you stand, or right-click the map. They show on the minimap, on the world map and in the world itself. The place of your last death is marked for you.
 
+<img src="docs/page/share.png" width="880" alt="Places other players sent, waiting on the world map, each with Keep and Refuse">
+
+On a server with Binnacle, press **Send...** on a waypoint to share it with someone online. They choose whether to keep it. Only that player gets it, and your own position is never sent. You can turn receiving off, and servers can forbid it.
+
 <img src="docs/page/head-land.png" width="880" alt="Land that stays yours">
 <img src="docs/page/land.png" width="880" alt="Protected land on the map: yours in gold, a friend's in green">
 
@@ -66,7 +70,7 @@ Measured with Binnacle 0.1.0, JourneyMap 6.0.10 and FTB Chunks 2101.1.24. It was
 1. Install NeoForge 21.1.268 or newer for Minecraft 1.21.1.
 2. Put the jar from [Releases](https://github.com/Rakjsu/binnacle/releases/latest) in your `mods` folder.
 
-On your computer alone, you get the maps and can join any server. On the server alone, land is protected but players see no map. Protecting land from the map needs it on both.
+On your computer alone, you get the maps and can join any server. On the server alone, land is protected but players see no map. Protecting land from the map needs it on both. To send a waypoint, the server and both players need it.
 
 If another mod already uses `B`, the waypoint key starts as `N` or `Insert`. Every key can be changed in the game's controls.
 

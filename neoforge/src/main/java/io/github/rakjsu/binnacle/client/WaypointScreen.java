@@ -1,12 +1,15 @@
 package io.github.rakjsu.binnacle.client;
 
 import io.github.rakjsu.binnacle.core.Waypoint;
+import net.minecraft.core.BlockPos;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.Level;
 import org.lwjgl.glfw.GLFW;
 
 /** Create or edit a waypoint. */
@@ -19,7 +22,7 @@ public final class WaypointScreen extends Screen {
     private Waypoint now;
     private final EditBox[] place = new EditBox[3];
     private EditBox name;
-    private BrassButton save;
+    private BrassButton save, share;
     private int left, top, focus = -1;
     private boolean selected;
 
@@ -52,10 +55,12 @@ public final class WaypointScreen extends Screen {
             place[i].setFilter(s -> s.matches("-?\\d*"));
         }
         for (int i = 0; i < Waypoint.COLORS.length; i++) addRenderableWidget(new Swatch(left + 15 + i * (W - 44) / (Waypoint.COLORS.length - 1), top + 99, Waypoint.COLORS[i]));
-        addRenderableWidget(new BrassButton(left + 16, top + 120, W - 32, 16, shown(), b -> {
+        int half = (W - 32 - 4) / 2;
+        addRenderableWidget(new BrassButton(left + 16, top + 120, half, 16, shown(), b -> {
             now = now.show(!now.visible());
             b.setMessage(shown());
         }));
+        share = addRenderableWidget(new BrassButton(left + 20 + half, top + 120, half, 16, Component.translatable("binnacle.waypoint.share"), b -> minecraft.setScreen(new ShareScreen(this, typed()))));
         int third = (W - 32 - 8) / 3;
         save = addRenderableWidget(new BrassButton(left + 16, top + 142, third, 18, Component.translatable("binnacle.waypoint.save"), b -> save()));
         addRenderableWidget(new BrassButton(left + 20 + third, top + 142, third, 18, Component.translatable("binnacle.waypoint.cancel"), b -> onClose()));
@@ -64,6 +69,7 @@ public final class WaypointScreen extends Screen {
             onClose();
         }));
         delete.active = old != null;
+        check();
         setFocused(focus < 0 ? name : place[focus]);
         if (selected) return;
         selected = true;         // only on open: after a window resize, it would erase what was typed
@@ -95,12 +101,18 @@ public final class WaypointScreen extends Screen {
         if (save == null) return;
         save.active = !name.getValue().isBlank();
         for (EditBox b : place) save.active &= b != null && number(b) != null;
+        boolean inWorld = save.active && Level.isInSpawnableBounds(new BlockPos(number(place[0]), number(place[1]), number(place[2])));
+        share.active = inWorld && old != null && Sharing.on;
+        String why = !Sharing.on ? "off" : old == null ? "new" : save.active && !inWorld ? "far" : null;
+        share.setTooltip(why == null ? null : Tooltip.create(Component.translatable("binnacle.share." + why)));
     }
+
+    private Waypoint typed() { return new Waypoint(name.getValue(), now.color(), number(place[0]), number(place[1]), number(place[2]), now.dimension(), now.visible(), now.death()); }
 
     private void save() {
         check();
         if (!save.active) return;
-        Waypoint done = new Waypoint(name.getValue(), now.color(), number(place[0]), number(place[1]), number(place[2]), now.dimension(), now.visible(), now.death());
+        Waypoint done = typed();
         Marks.change(w -> { if (old == null) w.add(done); else w.replace(old, done); });
         onClose();
     }

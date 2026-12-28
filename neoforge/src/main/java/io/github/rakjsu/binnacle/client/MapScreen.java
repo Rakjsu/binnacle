@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import io.github.rakjsu.binnacle.Binnacle;
+import io.github.rakjsu.binnacle.core.Offers;
 import io.github.rakjsu.binnacle.core.Tiles;
 import io.github.rakjsu.binnacle.core.Waypoint;
 import io.github.rakjsu.binnacle.land.LandNet;
@@ -21,6 +22,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
@@ -396,11 +398,84 @@ public final class MapScreen extends Screen {
     private static final int ROW = 24;
     private int listTop, listBottom, scroll;
 
+    // --- places others sent, above the player's own
+    private static final int CARD = 45, HEAD = 12;
+
+    private static int offersHigh() { return Sharing.offers().isEmpty() ? 0 : 2 * HEAD + Sharing.offers().size() * CARD; }
+
+    private boolean onList(double x, double y) { return land == null && x >= width - SIDE - GAP + 10 && x < width - GAP - 10 && y >= listTop && y < listBottom; }
+
+    private Offers.Offer card(double x, double y) {
+        double in = y - listTop + scroll - HEAD;
+        if (!onList(x, y) || in < 0) return null;
+        int i = (int) in / CARD;
+        return i < Sharing.offers().size() && in % CARD < CARD - 3 ? Sharing.offers().get(i) : null;
+    }
+
+    /** Which button of a card is here: 0 keep, 1 refuse, -1 none. */
+    private int choice(double x, double y) {
+        double in = (y - listTop + scroll - HEAD) % CARD;
+        int left = width - SIDE - GAP + 10;
+        return card(x, y) == null || in < 23 || in >= 38 || x < left + 4 || x >= width - GAP - 14 ? -1 : x < left + (SIDE - 20) / 2.0 ? 0 : 1;
+    }
+
+    private void cards(GuiGraphics g, int mouseX, int mouseY) {
+        List<Offers.Offer> all = Sharing.offers();
+        if (all.isEmpty()) return;
+        int left = width - SIDE - GAP + 10, wide = SIDE - 20, half = (wide - 10) / 2, top = listTop - scroll;
+        Offers.Offer lit = card(mouseX, mouseY);
+        int button = choice(mouseX, mouseY);
+        Art.Pieces p = new Art.Pieces(g);
+        for (int i = 0; i < all.size(); i++) {
+            int y = top + HEAD + i * CARD;
+            Art.box(p, all.get(i) == lit ? Art.Box.ROW_LIT : Art.Box.ROW, left, y, wide, CARD - 3);
+            Art.marker(p, left + 10, y + 11.5f, all.get(i).place().color());
+            for (int k = 0; k < 2; k++) Art.box(p, all.get(i) == lit && button == k ? Art.Box.BUTTON_LIT : Art.Box.BUTTON, left + 4 + k * (half + 2), y + 23, half, 15);
+        }
+        p.draw();
+        Component[] words = {Component.translatable("binnacle.share.keep"), Component.translatable("binnacle.share.refuse")};
+        LocalPlayer me = minecraft.player;
+        g.drawManaged(() -> {
+            g.drawString(font, Component.translatable("binnacle.share.received"), left + 1, top + 1, Art.GOLD, false);
+            g.drawString(font, Component.translatable("binnacle.share.mine"), left + 1, top + HEAD + all.size() * CARD + 1, Art.GOLD, false);
+            for (int i = 0; i < all.size(); i++) {
+                Offers.Offer o = all.get(i);
+                int y = top + HEAD + i * CARD;
+                g.drawString(font, fit(o.place().name(), wide - 24), left + 20, y + 3, Art.CREAM, false);
+                String where = o.place().dimension().equals(Marks.here()) ? (int) o.place().distance(me.getX(), me.getY(), me.getZ()) + " m" : dimension(ResourceLocation.parse(o.place().dimension())).getString();
+                g.drawString(font, fit(o.sender(), wide - 24 - font.width(", " + where)) + ", " + where, left + 20, y + 12, Art.DIM, false);
+                for (int k = 0; k < 2; k++) {
+                    String word = fit(words[k].getString(), half - 4);
+                    g.drawString(font, word, left + 4 + k * (half + 2) + (half - font.width(word) + 1) / 2, y + 27, 0xff2c1c0c, false);
+                }
+            }
+        });
+    }
+
+    /** @return whether the click was on a card */
+    private boolean clickCard(double x, double y, int button) {
+        Offers.Offer o = card(x, y);
+        if (o == null) return false;
+        int k = choice(x, y);
+        if (button != 0) return true;
+        if (k < 0) {
+            if (o.place().dimension().equals(Marks.here())) goTo(o.place().x() + .5, o.place().z() + .5);
+        } else if (System.currentTimeMillis() - Sharing.moved > 300) {      // another card slid under the pointer: the click was meant for the one before
+            Sharing.answer(o, k == 0);
+        }
+        return true;
+    }
+
+    private List<Offers.Offer> offersHere() {
+        String here = Marks.here();
+        return Sharing.offers().stream().filter(o -> o.place().dimension().equals(here)).toList();
+    }
+
     private Waypoint row(double x, double y) {
         if (x < width - SIDE - GAP + 10 || x >= width - GAP - 10 || y < listTop || y >= listBottom) return null;
-        int i = (int) (y - listTop + scroll) / ROW;
+        int in = (int) (y - listTop + scroll) - offersHigh(), i = Math.floorDiv(in, ROW);
         List<Waypoint> all = marks();
-        return i < all.size() && (int) (y - listTop + scroll) % ROW < ROW - 3 ? all.get(i) : null;
+        return i >= 0 && i < all.size() && in % ROW < ROW - 3 ? all.get(i) : null;
     }
 
     private Waypoint pointed(double x, double y) {
@@ -454,6 +529,14 @@ public final class MapScreen extends Screen {
         }
         Art.plaque(p, x0 + 4, y1 - 18, font.width(under) + 11, 14);
         Art.plaque(p, x0 + 4, y0 + 4, font.width(place()) + 11, 14);
+        if (land == null) for (Offers.Offer o : offersHere()) {
+            float x = (float) screenX(o.place().x() + .5), y = (float) screenY(o.place().z() + .5);
+            if (!onMap(x, y)) continue;
+            Art.marker(p, x, y, o.place().color());
+            Art.ring(p, x, y);
+            int wide = font.width(o.place().name());
+            Art.plaque(p, Math.round(x - (wide + 9) / 2f), Math.round(y + 11), wide + 9, 12);
+        }
         for (Waypoint w : marks()) {
             if (!w.visible()) continue;
             float x = (float) screenX(w.x() + .5), y = (float) screenY(w.z() + .5);
@@ -466,7 +549,9 @@ public final class MapScreen extends Screen {
 
     private Component place() { return cave ? Component.translatable("binnacle.map.place_caves", dimension()) : dimension(); }
 
-    private Component dimension() { return Component.translatableWithFallback(minecraft.level.dimension().location().toLanguageKey("dimension"), minecraft.level.dimension().location().getPath()); }
+    private Component dimension() { return dimension(minecraft.level.dimension().location()); }
+
+    private static Component dimension(ResourceLocation id) { return Component.translatableWithFallback(id.toLanguageKey("dimension"), id.getPath()); }
 
     private void texts(GuiGraphics g, int mouseX, int mouseY) {
         g.drawManaged(() -> {
@@ -475,6 +560,10 @@ public final class MapScreen extends Screen {
             if (land == null && scale <= CROWD) for (Creatures.Spot who : Creatures.all()) if (who.kind() == Creatures.Kind.PLAYER && (!cave || Creatures.near(who, chosen))) {
                 float x = (float) screenX(who.x(1)), y = (float) screenY(who.z(1));
                 if (onMap(x, y)) g.drawString(font, who.who().getName(), Math.round(x - (font.width(who.who().getName()) + 9) / 2f) + 5, Math.round(y + 7) + 2, Art.CREAM, false);
+            }
+            if (land == null) for (Offers.Offer o : offersHere()) {
+                float x = (float) screenX(o.place().x() + .5), y = (float) screenY(o.place().z() + .5);
+                if (onMap(x, y)) g.drawString(font, o.place().name(), Math.round(x - (font.width(o.place().name()) + 9) / 2f) + 5, Math.round(y + 11) + 2, Art.CREAM, false);
             }
             for (Waypoint w : marks()) {
                 float x = (float) screenX(w.x() + .5), y = (float) screenY(w.z() + .5);
@@ -493,16 +582,17 @@ public final class MapScreen extends Screen {
         g.drawString(font, title, middle - font.width(title) / 2, GAP + 11, Art.GOLD, false);
         g.fill(left + 20, GAP + 22, left + SIDE - 20, GAP + 23, 0xff64401a);
         List<Waypoint> all = marks();
-        scroll = Mth.clamp(scroll, 0, Math.max(0, all.size() * ROW - (listBottom - listTop)));
+        scroll = Mth.clamp(scroll, 0, Math.max(0, offersHigh() + (all.isEmpty() && offersHigh() > 0 ? 40 : all.size() * ROW) - (listBottom - listTop)));
         Waypoint lit = row(mouseX, mouseY);
         if (lit == null) lit = pointed(mouseX, mouseY);
         g.enableScissor(left, listTop, left + SIDE, listBottom);
+        cards(g, mouseX, mouseY);
         LocalPlayer p = minecraft.player;
-        int first = scroll / ROW, last = Math.min(all.size(), (scroll + listBottom - listTop) / ROW + 1);
+        int down = offersHigh(), first = Math.max(0, (scroll - down) / ROW), last = Math.min(all.size(), Math.max(0, (scroll - down + listBottom - listTop) / ROW + 1));
         Art.Pieces rows = new Art.Pieces(g);
         for (int i = first; i < last; i++) {
             Waypoint w = all.get(i);
-            int y = listTop + i * ROW - scroll;
+            int y = listTop + down + i * ROW - scroll;
             Art.box(rows, w == lit ? Art.Box.ROW_LIT : Art.Box.ROW, left + 10, y, SIDE - 20, ROW - 3);
             Art.marker(rows, left + 20, y + 10.5f, w.visible() ? w.color() : 0x3a4256);
         }
@@ -510,14 +600,14 @@ public final class MapScreen extends Screen {
         g.drawManaged(() -> {
             for (int i = first; i < last; i++) {
                 Waypoint w = all.get(i);
-                int y = listTop + i * ROW - scroll, color = w.visible() ? Art.CREAM : Art.DIM;
+                int y = listTop + down + i * ROW - scroll, color = w.visible() ? Art.CREAM : Art.DIM;
                 g.drawString(font, fit(w.name(), SIDE - 44), left + 30, y + 2, color, false);
                 g.drawString(font, (int) w.distance(p.getX(), p.getY(), p.getZ()) + " m", left + 30, y + 11, Art.DIM, false);
                 g.drawString(font, "...", left + SIDE - 22, y + 10, Art.GOLD, false);
             }
         });
+        if (all.isEmpty()) g.drawWordWrap(font, Component.translatable("binnacle.map.empty"), left + 12, listTop + down + 2 - scroll, SIDE - 24, Art.DIM);
         g.disableScissor();
-        if (all.isEmpty()) g.drawWordWrap(font, Component.translatable("binnacle.map.empty"), left + 12, listTop + 2, SIDE - 24, Art.DIM);
         if (lit != null && row(mouseX, mouseY) != null) setTooltipForNextRenderPass(Component.translatable("binnacle.map.row_hint"));
     }
 
@@ -536,6 +626,7 @@ public final class MapScreen extends Screen {
             sound(y);
             return true;
         }
+        if (clickCard(x, y, button)) return true;
         Waypoint w = row(x, y);
         if (w != null) {
             if (button == 1 || x > width - GAP - 26) edit(w);

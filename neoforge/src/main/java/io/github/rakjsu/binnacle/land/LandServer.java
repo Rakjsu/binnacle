@@ -68,6 +68,12 @@ public final class LandServer {
 
     void changed() { saved.setDirty(); }
 
+    /** Whoever this person lets on their land; nobody, if protection is off. */
+    public static Set<UUID> friends(UUID who) {
+        Land.Owner o = now == null ? null : now.land.owner(who);
+        return o == null ? Set.of() : Set.copyOf(o.friends());
+    }
+
     Land.Realm realm(Level level) { return realms.computeIfAbsent(level.dimension(), k -> land.realm(k.location().toString())); }
 
     /** Whose block this is; null means no one's, or protection off, or the client side. */

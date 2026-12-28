@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0
+
+**Send a waypoint to another player.**
+
+- Open a waypoint, press **Send...** and pick someone online. Friends on your land come first. The place of your last death can be sent too.
+- They see a small notice by the minimap, and choose **Keep** or **Refuse** on the world map. A place that was kept is theirs: changing yours does not touch it.
+- Only the player you picked gets it, and your own position is never sent. The server passes it on and saves nothing.
+- At most 3 places from the same person can wait for an answer. Receiving can be turned off, players hidden in Social Interactions are ignored, and servers can forbid it all with `allow_sharing`.
+- The server and both players need this version. It also works when FTB Chunks turns land protection off.
+
 ## 0.4.0
 
 **Cave maps.**
