@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2
+
+- A stranger can no longer place a cable, pipe, hopper or machine just outside your land so that it touches one of yours. Joined that way, a storage network or a chest could be emptied from the other side of the border.
+- The waypoint key starts as `Insert` when both `B` and `N` belong to other mods, now also with Heartgrove.
+
 ## 0.3.1
 
 Land protection, tighter. A stranger can no longer:

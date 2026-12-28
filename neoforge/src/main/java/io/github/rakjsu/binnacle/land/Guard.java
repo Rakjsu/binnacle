@@ -7,6 +7,7 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
@@ -128,12 +129,36 @@ public final class Guard {
         BlockState put = e.getPlacedBlock();
         // a chest against the neighbor's would become one with it, and open both
         if (put.getBlock() instanceof ChestBlock && put.getValue(ChestBlock.TYPE) != ChestType.SINGLE) all = List.of(e.getPos(), e.getPos().relative(ChestBlock.getConnectedDirection(put)));
+        if (e.getEntity() instanceof Player p && LandRules.OPENING.get()) for (BlockPos pos : all) {
+            BlockPos touched = taps(level, pos, level.getBlockState(pos), p);
+            if (touched == null) continue;
+            tell(p, level, touched);
+            e.setCanceled(true);
+            return;
+        }
         for (BlockPos pos : all) if (LandServer.denies(level, pos, e.getEntity() instanceof Player p ? p : null)) {
             if (e.getEntity() instanceof Player p) tell(p, level, pos);
             e.setCanceled(true);
             return;
         }
     }
+
+    /**
+     * A cable, pipe or machine set down just outside, against one on someone's land: the two would join, and everything in there could be drained
+     * without a single block being touched. Nobody is behind it later, so this is the moment to stop it. @return the block it would join, or null
+     */
+    private static BlockPos taps(Level level, BlockPos pos, BlockState put, Player who) {
+        int x = pos.getX() & 15, z = pos.getZ() & 15;
+        if (x > 0 && x < 15 && z > 0 && z < 15 || !works(put)) return null;
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            BlockPos next = pos.relative(side);
+            if (LandServer.denies(level, next, who) && works(level.getBlockState(next))) return next;
+        }
+        return null;
+    }
+
+    /** Holds or carries something: any block with an inner state, and blocks from other mods, whose cables often have none. */
+    private static boolean works(BlockState state) { return !state.isAir() && (state.hasBlockEntity() || !BuiltInRegistries.BLOCK.getKey(state.getBlock()).getNamespace().equals("minecraft")); }
 
     /** Is this being subject to block protection? Players and hostile creatures are; harvesting villagers and snow golems are not. */
     private static boolean changes(Level level, Entity who) { return who instanceof Player ? LandRules.BLOCKS.get() : who instanceof Enemy && LandRules.MOBS.get(); }

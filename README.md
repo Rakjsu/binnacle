@@ -39,6 +39,7 @@ When the server has Binnacle too, choose **Land** on the map and paint chunks to
 | Open chests, machines and doors, or press buttons and plates | Leave doors, buttons and plates open to everyone |
 | Hurt, lure or carry off animals and villagers | Keep some chunks loaded, so machines go on working while you are far away |
 | Push, burn or blow things up from outside | |
+| Plug a cable, pipe or machine into yours across the border | |
 
 Each player gets 64 protected chunks and 9 loaded ones, and those stay loaded only while the owner is online. The server can change all of it. Admins have `/binnacle land info`, `clear`, `limit` and `bypass`. If FTB Chunks is installed, this part turns itself off.
 
@@ -51,7 +52,7 @@ Measured with Binnacle 0.1.0, JourneyMap 6.0.10 and FTB Chunks 2101.1.24. It was
 
 - **No cave maps yet.** JourneyMap has them. Binnacle shows the surface, and the first open floor in the Nether.
 - **The numbers come from one computer.** Yours will differ.
-- **Land protection has known gaps.** A tree on the border can still grow its leaves over your land, and a Nether portal can still open there from the other side. A mod that changes blocks without telling the game who did it is not stopped either.
+- **Land protection has known gaps.** A tree on the border can still grow its leaves over your land, and a Nether portal can still open there from the other side. A mod that changes blocks without telling the game who did it is not stopped either. A cable that was already outside when you connected yours to it stays connected.
 - **Not tested yet:** a server with many players online.
 
 <img src="docs/page/head-install.png" width="880" alt="Install">

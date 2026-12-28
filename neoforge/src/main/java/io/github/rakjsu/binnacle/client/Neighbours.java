@@ -16,6 +16,6 @@ final class Neighbours {
     /** The waypoint key: B; N if B is taken (notebook, backpack, another map); Insert if both are, as in large modpacks, where every letter is taken. */
     static int markKey() {
         if (!any("marginalia", "journeymap", "xaerominimap", "xaerominimapfair", "sophisticatedbackpacks", "mekanism", "occultism", "deeperdarker")) return GLFW.GLFW_KEY_B;
-        return any("mekanism", "occultism", "avaritia", "securitycraft") ? GLFW.GLFW_KEY_INSERT : GLFW.GLFW_KEY_N;
+        return any("heartgrove", "mekanism", "occultism", "avaritia", "securitycraft") ? GLFW.GLFW_KEY_INSERT : GLFW.GLFW_KEY_N;
     }
 }
