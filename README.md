@@ -2,7 +2,7 @@
 
 <p align="center">
 <a href="https://github.com/Rakjsu/binnacle/releases/latest"><img src="docs/page/btn-download.png" width="210" alt="Download"></a>
-<a href="https://github.com/Rakjsu/binnacle#readme"><img src="docs/page/btn-curseforge-soon.png" width="210" alt="CurseForge: coming soon"></a>
+<a href="https://www.curseforge.com/minecraft/mc-mods/binnacle"><img src="docs/page/btn-curseforge.png" width="210" alt="CurseForge"></a>
 <a href="https://github.com/Rakjsu/binnacle/issues"><img src="docs/page/btn-bugs.png" width="210" alt="Report a bug"></a>
 <a href="https://discord.gg/yPHehdCnrg"><img src="docs/page/btn-discord.png" width="210" alt="Discord"></a>
 </p>
