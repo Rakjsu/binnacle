@@ -22,8 +22,10 @@ import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.util.Mth;
+import net.minecraft.tags.BiomeTags;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.level.biome.Biome;
+import net.neoforged.neoforge.common.Tags;
 import org.joml.Matrix4f;
 
 /** The instrument in the screen corner. */
@@ -46,6 +48,7 @@ public final class Minimap {
     private static boolean fresh = true;
     private static int px = Integer.MIN_VALUE, py, pz;
     private static Holder<Biome> lastBiome;
+    private static boolean lastCave;
     private static int biomeTick;
     private static final int[] letterX = new int[4], letterY = new int[4];
 
@@ -108,7 +111,9 @@ public final class Minimap {
         }
         float c = Mth.cos(turn * Mth.DEG_TO_RAD), s = Mth.sin(turn * Mth.DEG_TO_RAD), per = inner / blocks;
         faces.clear();
+        boolean cave = session.inCave();
         for (Creatures.Spot who : Creatures.all()) {
+            if (cave && !Creatures.near(who, py)) continue;
             float dx = (float) (who.x(part) - x) * per, dz = (float) (who.z(part) - z) * per;
             if (dx * dx + dz * dz > (inner - 5) * (inner - 5)) continue;
             float ax = cx + dx * c - dz * s, ay = cy + dx * s + dz * c;
@@ -168,9 +173,13 @@ public final class Minimap {
         if (p.tickCount == biomeTick) return;
         biomeTick = p.tickCount;
         Holder<Biome> here = p.level().getBiome(BlockPos.containing(p.getX(), p.getY(), p.getZ()));
-        if (here == lastBiome) return;
+        boolean cave = MapSession.current() != null && MapSession.current().inCave();
+        if (here == lastBiome && cave == lastCave) return;
         lastBiome = here;
-        biome.set(font, here.unwrapKey().map(k -> I18n.get(Util.makeDescriptionId("biome", k.location()))).orElse("?"));
+        lastCave = cave;
+        // underground, only cave biomes say something about where one is
+        if (cave && !here.is(Tags.Biomes.IS_UNDERGROUND) && !here.is(BiomeTags.IS_NETHER)) biome.set(font, I18n.get("binnacle.cave"));
+        else biome.set(font, here.unwrapKey().map(k -> I18n.get(Util.makeDescriptionId("biome", k.location()))).orElse("?"));
     }
 
     /** Effect icons live in the same corner: the minimap moves down so it is not under them. */

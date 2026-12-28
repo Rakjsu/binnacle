@@ -28,7 +28,7 @@ public final class Settings {
     static final int[] ZOOMS = {40, 72, 128, MiniTexture.REACH};
 
     public static final ModConfigSpec SPEC;
-    public static final ModConfigSpec.BooleanValue MINIMAP, ROTATE, COORDINATES, BIOME, HOSTILE, CALM, PLAYERS, IN_WORLD, DEATH;
+    public static final ModConfigSpec.BooleanValue MINIMAP, ROTATE, COORDINATES, BIOME, HOSTILE, CALM, PLAYERS, IN_WORLD, DEATH, CAVES;
     public static final ModConfigSpec.EnumValue<Corner> CORNER;
     public static final ModConfigSpec.EnumValue<Size> SIZE;
     public static final ModConfigSpec.IntValue ZOOM;
@@ -43,6 +43,9 @@ public final class Settings {
         ZOOM = b.translation("binnacle.configuration.zoom").defineInRange("zoom", 1, 0, ZOOMS.length - 1);
         COORDINATES = b.translation("binnacle.configuration.coordinates").define("coordinates", true);
         BIOME = b.translation("binnacle.configuration.biome").define("biome", true);
+        b.pop();
+        b.translation("binnacle.configuration.caves").push("caves");
+        CAVES = b.translation("binnacle.configuration.show_caves").define("show", true);
         b.pop();
         b.translation("binnacle.configuration.creatures").push("creatures");
         HOSTILE = b.translation("binnacle.configuration.hostile").define("hostile", true);

@@ -42,6 +42,9 @@ public final class Creatures {
 
     public static List<Spot> all() { return spots; }
 
+    /** On a cave map, whoever is on another floor would float over solid rock. */
+    static boolean near(Spot s, int height) { return Math.abs(s.who.getY() - height) <= 12; }
+
     static void tick(ClientLevel level, LocalPlayer me) {
         if (level != world) {
             world = level;

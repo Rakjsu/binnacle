@@ -45,18 +45,96 @@ public final class MapScreen extends Screen {
     double centerX, centerZ, scale = lastScale;
     private boolean follow = true, dragging;
     int x0, y0, x1, y1;
+    /** The caves instead of the surface, and at what height. */
+    private boolean cave, sounding, pickedHeight;
+    private int chosen;
+    private int[] depths = {};
+    private long askedDepths;
     private final long[] times = new long[1024];
     private int frames;
 
     public MapScreen(MapSession session) {
         super(Component.translatable("binnacle.map"));
         this.session = session;
+        cave = session.inCave();
     }
 
     /** Also on return from another screen: while that one is open, the tiles take no GPU memory. */
     @Override public void added() {
-        tiles = new TileCache(session);
-        session.open(tiles);
+        openTiles();
+    }
+
+    private void openTiles() {
+        if (tiles != null) tiles.close();
+        tiles = new TileCache(session, cave, () -> {
+            int h = chosen;
+            return cave ? a -> session.caves().at(h) : a -> a.tiles;
+        });
+        session.open(tiles, cave);
+    }
+
+    private void cave(boolean on) {
+        cave = on;
+        pickedHeight = false;
+        openTiles();
+        rebuildWidgets();
+    }
+
+    private static boolean cavesAllowed() { return Settings.CAVES.get() && LandView.caves; }
+
+    // --- the sounding line: a ruler of heights at the right of the map
+    private int low() { return minecraft.level.getMinBuildHeight(); }
+    /** Goes up with whoever explores a mountain. */
+    private int high() {
+        int top = minecraft.level.getMaxBuildHeight();
+        return minecraft.level.dimensionType().hasCeiling() ? Math.min(top, low() + 256) : Math.max(low() + 16, Math.min(top, Math.max(144, highest + 24)));
+    }
+
+    private int highest;
+    private int lineTop() { return y0 + 12; }
+    private int lineBottom() { return y1 - 34; }
+    private double lineY(double h) { return lineTop() + (high() - h) * (lineBottom() - lineTop()) / (double) (high() - low()); }
+    private boolean onLine(double x, double y) { return cave && x >= x1 - 24 && x < x1 - 4 && y >= lineTop() - 6 && y <= lineBottom() + 6; }
+
+    private void height(int h) {
+        h = Mth.clamp(h, low(), high());
+        pickedHeight = true;
+        if (h == chosen) return;
+        chosen = h;
+        tiles.again();
+    }
+
+    private void line(GuiGraphics g) {
+        if (System.currentTimeMillis() - askedDepths > 1000) {
+            askedDepths = System.currentTimeMillis();
+            int ax = Mth.floor(blockX(x0)), az = Mth.floor(blockZ(y0)), bx = Mth.floor(blockX(x1)), bz = Mth.floor(blockZ(y1)), from = low(), steps = (high() - from) / 4;
+            session.askCaves(c -> c.depths(ax, az, bx, bz, from, steps)).thenAcceptAsync(d -> depths = d, minecraft);
+        }
+        int x = x1 - 16, a = lineTop(), b = lineBottom(), most = 1, y = (int) Math.round(lineY(chosen));
+        for (int d : depths) most = Math.max(most, d);
+        Component words = Component.translatable("binnacle.map.height", chosen);
+        int wide = font.width(words) + 11;
+        Art.Pieces back = new Art.Pieces(g);
+        Art.plaque(back, x - 7, a - 6, 18, b - a + 12);
+        back.draw();
+        int top = most;
+        g.drawManaged(() -> {
+            g.fill(x, a, x + 1, b, 0xffbe9248);
+            g.fill(x + 1, a, x + 2, b, 0xff64401a);
+            for (int h = -Math.floorDiv(-low(), 16) * 16; h <= high(); h += 16) {
+                int at = (int) Math.round(lineY(h));
+                g.fill(x - 4, at, x - 1, at + 1, h % 64 == 0 ? Art.CREAM : 0xff5c647a);
+            }
+            for (int i = 0; i < depths.length; i++) if (depths[i] > 0) {
+                int at = (int) Math.round(lineY(low() + i * 4 + 2));
+                g.fill(x + 3, at, x + 4 + Math.min(5, 1 + 6 * depths[i] / top), at + 1, 0xff78aad2);
+            }
+        });
+        Art.Pieces knob = new Art.Pieces(g);
+        Art.box(knob, sounding ? Art.Box.BUTTON_LIT : Art.Box.BUTTON, x - 5, y - 4, 13, 8);
+        Art.plaque(knob, x - 10 - wide, y - 7, wide, 14);
+        knob.draw();
+        g.drawString(font, words, x - 4 - wide, y - 4, Art.GOLD, false);
     }
 
     @Override public boolean isPauseScreen() { return false; }
@@ -75,20 +153,35 @@ public final class MapScreen extends Screen {
             return;
         }
         addRenderableWidget(new BrassButton(left, y, right - left, 16, Component.translatable("binnacle.map.settings"), b -> ModList.get().getModContainerById(Binnacle.ID).ifPresent(m -> minecraft.setScreen(new ConfigurationScreen(m, this)))));
-        addRenderableWidget(new BrassButton(left, y - 19, right - left, 16, Component.translatable("binnacle.map.center"), b -> follow = true));
+        addRenderableWidget(new BrassButton(left, y - 19, right - left, 16, Component.translatable("binnacle.map.center"), b -> {
+            follow = true;
+            pickedHeight = false;
+        }));
         addRenderableWidget(new BrassButton(left, y - 38, right - left, 16, Component.translatable("binnacle.map.new"), b -> {
             LocalPlayer p = minecraft.player;
             minecraft.setScreen(new WaypointScreen(this, null, Marks.fresh(p.getBlockX(), p.getBlockY(), p.getBlockZ())));
         }));
-        if (LandView.on) addRenderableWidget(new BrassButton(left, y - 57, right - left, 16, Component.translatable("binnacle.land"), b -> land(true)));
+        int next = y - 57;
+        if (cavesAllowed()) {
+            addRenderableWidget(new BrassButton(left, next, right - left, 16, Component.translatable(cave ? "binnacle.map.surface" : "binnacle.map.caves"), b -> cave(!cave)));
+            next -= 19;
+        }
+        if (LandView.on) {
+            addRenderableWidget(new BrassButton(left, next, right - left, 16, Component.translatable("binnacle.land"), b -> land(true)));
+            next -= 19;
+        }
         listTop = GAP + 28;
-        listBottom = y - (LandView.on ? 61 : 42);
+        listBottom = next + 15;
     }
 
     private String fit(String text, int wide) { return font.width(text) <= wide ? text : font.plainSubstrByWidth(text, wide - font.width("…")) + "…"; }
 
     private void land(boolean on) {
         if (land != null) land.close();
+        if (on && cave) {
+            cave = false;
+            openTiles();
+        }
         land = on ? new LandMode(this) : null;
         rebuildWidgets();
     }
@@ -161,8 +254,9 @@ public final class MapScreen extends Screen {
         if (land != null) land.close();
         land = null;
         lastScale = scale;
-        session.open(null);
+        session.open(null, false);
         tiles.close();
+        tiles = null;
     }
 
     private double gui() { return minecraft.getWindow().getGuiScale(); }
@@ -208,6 +302,15 @@ public final class MapScreen extends Screen {
             centerX = px;
             centerZ = pz;
         }
+        if (cave && !cavesAllowed()) cave(false);
+        highest = Math.max(highest, p.getBlockY());
+        if (cave && !pickedHeight) {
+            int want = Mth.clamp(p.getBlockY() - 1, low(), high());
+            if (want != chosen && (frames == 0 || Math.abs(want - chosen) >= 3)) {
+                chosen = want;
+                tiles.again();
+            }
+        }
         renderBackground(g, mouseX, mouseY, part);
         g.fill(x0 - 1, y0 - 1, x1 + 1, y1 + 1, 0xffbe9248);
         g.fill(x0, y0, x1, y1, 0xff0d121f);
@@ -222,11 +325,12 @@ public final class MapScreen extends Screen {
         Art.arrow(over, (float) Mth.clamp(ax, x0 + 5, x1 - 5), (float) Mth.clamp(ay, y0 + 5, y1 - 5), p.getViewYRot(part), 6);
         labels(over, mouseX, mouseY);
         over.draw();
-        if (land == null && scale <= CROWD) for (Creatures.Spot who : Creatures.all()) if (who.kind() == Creatures.Kind.PLAYER) {
+        if (land == null && scale <= CROWD) for (Creatures.Spot who : Creatures.all()) if (who.kind() == Creatures.Kind.PLAYER && (!cave || Creatures.near(who, chosen))) {
             float fx = (float) screenX(who.x(part)), fy = (float) screenY(who.z(part));
             if (onMap(fx, fy)) Creatures.face(g, who, fx, fy);
         }
         texts(g, mouseX, mouseY);
+        if (cave) line(g);
         if (land != null) land.words(g, font, mouseX, mouseY);
         g.disableScissor();
         side(g, mouseX, mouseY);
@@ -316,7 +420,8 @@ public final class MapScreen extends Screen {
     /** New waypoint at the pointer. Height comes from the map; if unknown, the player's is used. */
     private void create(double mouseX, double mouseY) {
         int bx = Mth.floor(blockX(mouseX)), bz = Mth.floor(blockZ(mouseY)), y = minecraft.player.getBlockY();
-        session.ask(a -> a.heightAt(bx, bz)).thenAcceptAsync(h -> {
+        int from = chosen;
+        (cave ? session.askCaves(c -> c.heightAt(bx, bz, from)) : session.ask(a -> a.heightAt(bx, bz))).thenAcceptAsync(h -> {
             if (minecraft.screen == this) minecraft.setScreen(new WaypointScreen(this, null, Marks.fresh(bx, h == null ? y : h + 1, bz)));
         }, minecraft);
     }
@@ -326,6 +431,7 @@ public final class MapScreen extends Screen {
     private void creatures(Art.Pieces p, float part) {
         if (scale > CROWD) return;      // zoomed out, it would be a smear of dots
         for (Creatures.Spot who : Creatures.all()) {
+            if (cave && !Creatures.near(who, chosen)) continue;
             float x = (float) screenX(who.x(part)), y = (float) screenY(who.z(part));
             if (!onMap(x, y)) continue;
             Creatures.draw(p, who, x, y);
@@ -358,13 +464,15 @@ public final class MapScreen extends Screen {
         }
     }
 
-    private Component place() { return Component.translatableWithFallback(minecraft.level.dimension().location().toLanguageKey("dimension"), minecraft.level.dimension().location().getPath()); }
+    private Component place() { return cave ? Component.translatable("binnacle.map.place_caves", dimension()) : dimension(); }
+
+    private Component dimension() { return Component.translatableWithFallback(minecraft.level.dimension().location().toLanguageKey("dimension"), minecraft.level.dimension().location().getPath()); }
 
     private void texts(GuiGraphics g, int mouseX, int mouseY) {
         g.drawManaged(() -> {
             g.drawString(font, under, x0 + 10, y1 - 15, Art.CREAM, false);
             g.drawString(font, place(), x0 + 10, y0 + 7, Art.CREAM, false);
-            if (land == null && scale <= CROWD) for (Creatures.Spot who : Creatures.all()) if (who.kind() == Creatures.Kind.PLAYER) {
+            if (land == null && scale <= CROWD) for (Creatures.Spot who : Creatures.all()) if (who.kind() == Creatures.Kind.PLAYER && (!cave || Creatures.near(who, chosen))) {
                 float x = (float) screenX(who.x(1)), y = (float) screenY(who.z(1));
                 if (onMap(x, y)) g.drawString(font, who.who().getName(), Math.round(x - (font.width(who.who().getName()) + 9) / 2f) + 5, Math.round(y + 7) + 2, Art.CREAM, false);
             }
@@ -422,6 +530,12 @@ public final class MapScreen extends Screen {
             setFocused(null);
             return button == 2 ? dragging = true : land.press(x, y, button);
         }
+        if (onLine(x, y)) {
+            if (button != 0) return true;
+            sounding = true;
+            sound(y);
+            return true;
+        }
         Waypoint w = row(x, y);
         if (w != null) {
             if (button == 1 || x > width - GAP - 26) edit(w);
@@ -438,13 +552,20 @@ public final class MapScreen extends Screen {
         return false;
     }
 
+    private void sound(double y) { height((int) Math.round(high() - (y - lineTop()) * (high() - low()) / (lineBottom() - lineTop()))); }
+
     @Override public boolean mouseReleased(double x, double y, int button) {
         dragging = false;
+        sounding = false;
         if (land != null) land.release();
         return super.mouseReleased(x, y, button);
     }
 
     @Override public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        if (sounding) {
+            sound(y);
+            return true;
+        }
         if (land != null && !dragging && land.drag(x, y)) return true;
         if (!dragging) return super.mouseDragged(x, y, button, dx, dy);
         follow = false;
@@ -459,6 +580,10 @@ public final class MapScreen extends Screen {
             return true;
         }
         if (!onMap(x, y)) return super.mouseScrolled(x, y, sideways, notches);
+        if (cave && (hasControlDown() || onLine(x, y))) {
+            height(chosen + (int) Math.signum(notches) * 4);
+            return true;
+        }
         zoom(-notches, x, y);
         return true;
     }
@@ -488,6 +613,10 @@ public final class MapScreen extends Screen {
         return n == 0 ? 0 : t[n / 2] / 1e6;
     }
 
+    public boolean caves() { return cave; }
+    public int chosenHeight() { return chosen; }
+    public double lineAt(int h) { return lineY(h); }
+    public double lineX() { return x1 - 15; }
     public double screenAt(double block, boolean x) { return x ? screenX(block) : screenY(block); }
     public double middleX() { return centerX; }
     public boolean idle() { return frames > 5 && tiles.idle(); }

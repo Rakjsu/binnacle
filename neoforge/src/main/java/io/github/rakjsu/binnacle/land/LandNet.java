@@ -93,6 +93,15 @@ public final class LandNet {
         @Override public Type<Plots> type() { return TYPE; }
     }
 
+    /** Whether this server allows cave maps. */
+    public record CaveRule(boolean on) implements CustomPacketPayload {
+        static final Type<CaveRule> TYPE = LandNet.type("cave_rule");
+        static final StreamCodec<ByteBuf, CaveRule> CODEC = ByteBufCodecs.BOOL.map(CaveRule::new, CaveRule::on);
+        @Override public Type<CaveRule> type() { return TYPE; }
+    }
+
+    static void caves(ServerPlayer p) { if (p.connection.hasChannel(CaveRule.TYPE)) PacketDistributor.sendToPlayer(p, new CaveRule(LandRules.CAVES.get())); }
+
     /** One chunk changed. About 12 bytes. @param who the owner, or -1 if it became free */
     public record Change(int cx, int cz, int who, boolean loaded) implements CustomPacketPayload {
         static final Type<Change> TYPE = LandNet.type("land_change");
@@ -127,6 +136,7 @@ public final class LandNet {
     static void register(RegisterPayloadHandlersEvent e) {
         var r = e.registrar("1").optional();
         r.playToClient(Hello.TYPE, Hello.CODEC, (m, c) -> LandView.on = m.on);
+        r.playToClient(CaveRule.TYPE, CaveRule.CODEC, (m, c) -> LandView.caves = m.on);
         r.playToClient(Mine.TYPE, Mine.CODEC, (m, c) -> LandView.mine(m));
         r.playToClient(People.TYPE, People.CODEC, (m, c) -> LandView.people(m.all));
         r.playToClient(Plots.TYPE, Plots.CODEC, (m, c) -> LandView.plots(m));

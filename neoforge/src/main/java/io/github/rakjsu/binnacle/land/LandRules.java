@@ -15,10 +15,13 @@ public final class LandRules {
     public static final ModConfigSpec.EnumValue<Use> USE;
     public static final ModConfigSpec.IntValue CLAIMS, LOADS, REACH, KEEP_DAYS;
     public static final ModConfigSpec.EnumValue<Keep> KEEP;
-    public static final ModConfigSpec.BooleanValue BLOCKS, OPENING, CREATURES, EXPLOSIONS, FLOWS, MOBS;
+    public static final ModConfigSpec.BooleanValue BLOCKS, OPENING, CREATURES, EXPLOSIONS, FLOWS, MOBS, CAVES;
 
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
+        b.comment("What the map may show to players on this server.").push("map");
+        CAVES = b.comment("Cave maps. They only show floors a player could walk to from where they stand.").define("allow_caves", true);
+        b.pop();
         b.push("land");
         USE = b.comment("Land protection. AUTO turns it off when FTB Chunks is installed, so two protections do not fight over the same chunk.").defineEnum("enabled", Use.AUTO);
         CLAIMS = b.comment("How many chunks each player may protect. Lowering it takes nothing away from anyone.").defineInRange("claims_per_player", 64, 0, 100_000);

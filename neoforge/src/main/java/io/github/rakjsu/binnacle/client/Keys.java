@@ -12,7 +12,7 @@ import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import org.lwjgl.glfw.GLFW;
 
 public final class Keys {
-    public static final KeyMapping MAP = key("map", GLFW.GLFW_KEY_M), MARK = key("mark", Neighbours.markKey()), ZOOM = key("zoom", GLFW.GLFW_KEY_Z), HIDE = key("hide", GLFW.GLFW_KEY_UNKNOWN);
+    public static final KeyMapping MAP = key("map", GLFW.GLFW_KEY_M), MARK = key("mark", Neighbours.markKey()), ZOOM = key("zoom", GLFW.GLFW_KEY_Z), HIDE = key("hide", GLFW.GLFW_KEY_UNKNOWN), CAVES = key("caves", GLFW.GLFW_KEY_UNKNOWN);
 
     private Keys() {}
 
@@ -25,6 +25,7 @@ public final class Keys {
         e.register(MARK);
         e.register(ZOOM);
         e.register(HIDE);
+        e.register(CAVES);
     }
 
     private static boolean opening;
@@ -52,6 +53,10 @@ public final class Keys {
             if (p != null && MapSession.current() != null && !Screen.hasControlDown()) Minecraft.getInstance().setScreen(new WaypointScreen(null, null, Marks.fresh(p.getBlockX(), p.getBlockY(), p.getBlockZ())));
         }
         while (ZOOM.consumeClick()) Settings.nextZoom();
+        while (CAVES.consumeClick()) {
+            Settings.CAVES.set(!Settings.CAVES.get());
+            Settings.CAVES.save();
+        }
         while (HIDE.consumeClick()) {
             Settings.MINIMAP.set(!Settings.MINIMAP.get());
             Settings.MINIMAP.save();

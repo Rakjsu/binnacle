@@ -135,5 +135,21 @@
   "binnacle.configuration.flows.tooltip": "Pistões, líquidos, ejetores e fogo de fora não atravessam a divisa do terreno.",
   "binnacle.configuration.mobs.tooltip": "Não quebram nem levam blocos.",
   "binnacle.configuration.keep.tooltip": "ONLINE: enquanto o dono está no jogo. ALWAYS: sempre. DAYS: até o dono ficar alguns dias sem entrar.",
-  "binnacle.configuration.days.tooltip": "Só vale com DAYS."
+  "binnacle.configuration.days.tooltip": "Só vale com DAYS.",
+  "key.binnacle.caves": "Ligar ou desligar o mapa de cavernas",
+  "binnacle.cave": "Caverna",
+  "binnacle.map.caves": "Cavernas",
+  "binnacle.map.surface": "Superfície",
+  "binnacle.map.height": "Altura %s",
+  "binnacle.map.place_caves": "%s, cavernas",
+  "binnacle.configuration.caves": "Cavernas",
+  "binnacle.configuration.caves.button": "Abrir",
+  "binnacle.configuration.caves.tooltip": "O que o mapa mostra debaixo da terra.",
+  "binnacle.configuration.show_caves": "Mapa de cavernas",
+  "binnacle.configuration.show_caves.tooltip": "Debaixo da terra, o mapa troca sozinho. Só aparece o chão a que você chegaria andando.",
+  "binnacle.configuration.map": "Mapa",
+  "binnacle.configuration.map.button": "Abrir",
+  "binnacle.configuration.map.tooltip": "O que o mapa pode mostrar aos jogadores deste servidor.",
+  "binnacle.configuration.allow_caves": "Permitir cavernas",
+  "binnacle.configuration.allow_caves.tooltip": "O mapa de cavernas só mostra o chão a que o jogador chegaria andando."
 }

@@ -135,5 +135,21 @@
   "binnacle.configuration.flows.tooltip": "外部的活塞、液体、发射器和火无法越过领地边界。",
   "binnacle.configuration.mobs.tooltip": "它们不会破坏或搬走方块。",
   "binnacle.configuration.keep.tooltip": "ONLINE：主人在线时。ALWAYS：始终。DAYS：直到主人数天未上线。",
-  "binnacle.configuration.days.tooltip": "仅用于DAYS。"
+  "binnacle.configuration.days.tooltip": "仅用于DAYS。",
+  "key.binnacle.caves": "开关洞穴地图",
+  "binnacle.cave": "洞穴",
+  "binnacle.map.caves": "洞穴",
+  "binnacle.map.surface": "地表",
+  "binnacle.map.height": "高度 %s",
+  "binnacle.map.place_caves": "%s，洞穴",
+  "binnacle.configuration.caves": "洞穴",
+  "binnacle.configuration.caves.button": "打开",
+  "binnacle.configuration.caves.tooltip": "地图在地下显示的内容。",
+  "binnacle.configuration.show_caves": "洞穴地图",
+  "binnacle.configuration.show_caves.tooltip": "在地下时地图会自动切换，只显示步行可到达的地面。",
+  "binnacle.configuration.map": "地图",
+  "binnacle.configuration.map.button": "打开",
+  "binnacle.configuration.map.tooltip": "地图可向本服务器玩家显示的内容。",
+  "binnacle.configuration.allow_caves": "允许洞穴地图",
+  "binnacle.configuration.allow_caves.tooltip": "洞穴地图只显示玩家步行可到达的地面。"
 }

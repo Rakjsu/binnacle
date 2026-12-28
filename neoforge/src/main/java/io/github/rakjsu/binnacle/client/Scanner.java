@@ -52,6 +52,15 @@ final class Scanner {
         return y;
     }
 
+    /** The height of what is seen from above here, below any ceiling. */
+    int seen(LevelChunk chunk, int x, int z) {
+        sections = chunk.getSections();
+        java.util.Arrays.fill(biomeSection, -1);
+        long c = column(chunk, x & 15, z & 15);
+        sections = null;
+        return c == Column.EMPTY ? bottom : Column.y(c);
+    }
+
     private long column(LevelChunk chunk, int x, int z) {
         int top = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, x, z), y = start(x, z, top), first = y;
         // under a ceiling, what matters is the first open floor; where the ceiling was pierced, what is below shows

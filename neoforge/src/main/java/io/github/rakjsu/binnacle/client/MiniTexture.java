@@ -20,6 +20,8 @@ final class MiniTexture implements AutoCloseable {
 
     private final MapTexture texture = new MapTexture(true, NIGHT, true);
     private final long[] wanted = new long[SIDE * SIDE];
+    /** Places showing only night: no need to paint them night again. */
+    private final boolean[] blank = new boolean[SIDE * SIDE];
     private int cx = Integer.MIN_VALUE, cz, revision = -1;
 
     MiniTexture() { Arrays.fill(wanted, ChunkPos.INVALID_CHUNK_POS); }
@@ -49,7 +51,7 @@ final class MiniTexture implements AutoCloseable {
         if (ask.isEmpty()) return null;
         long[] all = ask.toLongArray();
         if (all.length > FAR) {
-            if (!repaint) texture.clear();      // teleport: better empty than the previous place
+            if (!repaint) clear();      // teleport: better empty than the previous place
             LongArrays.quickSort(all, (a, b) -> Integer.compare(distance(a), distance(b)));
         }
         return all;
@@ -60,12 +62,31 @@ final class MiniTexture implements AutoCloseable {
         return dx * dx + dz * dz;
     }
 
+    void clear() {
+        texture.clear();
+        Arrays.fill(blank, true);
+    }
+
+    /** @param p with no pixels, there is nothing to see at that place */
     void accept(Atlas.Patch p) {
-        int x = p.x() >> 4, z = p.z() >> 4;
-        if (wanted[slot(x, z)] != ChunkPos.asLong(x, z)) return;
+        int x = p.x() >> 4, z = p.z() >> 4, slot = slot(x, z);
+        if (wanted[slot] != ChunkPos.asLong(x, z)) return;
         int[] dots = p.pixels();
+        if (dots == null) {
+            if (blank[slot]) return;
+            blank[slot] = true;
+            texture.upload(p.x() & 511, p.z() & 511, p.w(), p.h(), night(p.w() * p.h()));
+            return;
+        }
+        blank[slot] = false;
         for (int i = 0; i < dots.length; i++) if (dots[i] == 0) dots[i] = NIGHT;
         texture.upload(p.x() & 511, p.z() & 511, p.w(), p.h(), p.pixels());
+    }
+
+    private static int[] night(int n) {
+        int[] all = new int[n];
+        Arrays.fill(all, NIGHT);
+        return all;
     }
 
     @Override public void close() { texture.close(); }

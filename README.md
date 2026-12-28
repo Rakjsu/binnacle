@@ -23,6 +23,13 @@ Press `M`. The map keeps every place you have been, with relief, from single blo
 
 <img src="docs/page/nether.png" width="880" alt="The Nether on the world map">
 
+<img src="docs/page/head-caves.png" width="880" alt="Caves, floor by floor">
+<img src="docs/page/caves.png" width="880" alt="A cave on the world map, with the ruler of heights at the right">
+
+Go underground and the minimap switches to the cave around you. On the world map, press **Caves** and slide the ruler to light up each floor.
+
+It is **not an x-ray**: only floors you could walk to from where you stand show up. Closed caves stay hidden, and ores are not marked. Servers can forbid it.
+
 <img src="docs/page/head-waypoints.png" width="880" alt="Waypoints that wait for you">
 <img src="docs/page/waypoints.png" width="880" alt="Two waypoints seen in the world, one with its name and distance">
 
@@ -50,7 +57,6 @@ Measured with Binnacle 0.1.0, JourneyMap 6.0.10 and FTB Chunks 2101.1.24. It was
 
 <img src="docs/page/head-honest.png" width="880" alt="What to expect">
 
-- **No cave maps yet.** JourneyMap has them. Binnacle shows the surface, and the first open floor in the Nether.
 - **The numbers come from one computer.** Yours will differ.
 - **Land protection has known gaps.** A tree on the border can still grow its leaves over your land, and a Nether portal can still open there from the other side. A mod that changes blocks without telling the game who did it is not stopped either. A cable that was already outside when you connected yours to it stays connected.
 - **Not tested yet:** a server with many players online.

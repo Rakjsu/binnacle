@@ -1,7 +1,7 @@
 package io.github.rakjsu.binnacle.core;
 
 /** The world map tiles: 512 x 512 pixels, one pixel per 2^level blocks. Map thread only. */
-public final class Tiles {
+public final class Tiles implements Painter {
     public static final int SIZE = Region.SIZE, LEVELS = 5;
     /** From level 2 on, the small version of the regions is enough. */
     private static final int SMALL = 2;
@@ -19,7 +19,7 @@ public final class Tiles {
     public static int side(int level) { return SIZE >> level; }
 
     /** Only one region's square, to avoid redoing the whole tile when the player walks. Null if nothing is there. */
-    public int[] paintRegion(int level, int rx, int rz) {
+    @Override public int[] paintRegion(int level, int rx, int rz) {
         int side = side(level);
         int[] out = new int[side * side];
         return region(level, rx, rz, out, side, 0, 0) ? out : null;
@@ -42,7 +42,7 @@ public final class Tiles {
     }
 
     /** @return ABGR, row by row; null if nothing was visited there */
-    public int[] paint(int level, int tx, int tz) {
+    @Override public int[] paint(int level, int tx, int tz) {
         int across = 1 << level, side = side(level);
         int[] out = null;
         for (int dz = 0; dz < across; dz++) for (int dx = 0; dx < across; dx++) {

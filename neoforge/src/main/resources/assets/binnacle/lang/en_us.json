@@ -135,5 +135,21 @@
   "binnacle.configuration.flows.tooltip": "Pistons, liquids, dispensers and fire from outside do not cross the edge of the land.",
   "binnacle.configuration.mobs.tooltip": "They neither break nor take blocks.",
   "binnacle.configuration.keep.tooltip": "ONLINE: while the owner is in the game. ALWAYS: always. DAYS: until the owner has been away for some days.",
-  "binnacle.configuration.days.tooltip": "Only used with DAYS."
+  "binnacle.configuration.days.tooltip": "Only used with DAYS.",
+  "key.binnacle.caves": "Turn cave maps on or off",
+  "binnacle.cave": "Cave",
+  "binnacle.map.caves": "Caves",
+  "binnacle.map.surface": "Surface",
+  "binnacle.map.height": "Height %s",
+  "binnacle.map.place_caves": "%s, caves",
+  "binnacle.configuration.caves": "Caves",
+  "binnacle.configuration.caves.button": "Open",
+  "binnacle.configuration.caves.tooltip": "What the map shows underground.",
+  "binnacle.configuration.show_caves": "Cave maps",
+  "binnacle.configuration.show_caves.tooltip": "Underground, the map switches on its own. Only floors you could walk to show up.",
+  "binnacle.configuration.map": "Map",
+  "binnacle.configuration.map.button": "Open",
+  "binnacle.configuration.map.tooltip": "What the map may show to players on this server.",
+  "binnacle.configuration.allow_caves": "Allow caves",
+  "binnacle.configuration.allow_caves.tooltip": "Cave maps only show floors the player could walk to."
 }

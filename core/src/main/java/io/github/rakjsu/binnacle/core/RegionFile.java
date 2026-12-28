@@ -22,7 +22,7 @@ import java.util.zip.InflaterInputStream;
  * add things. Columns are stored split by subject (blocks, heights, water...), because they compress much better that way.
  */
 public final class RegionFile {
-    private static final int MAGIC = 0x424e434c, VERSION = 1, COLUMNS = 0x434f4c53, SMALL = 0x4d494e49;
+    private static final int MAGIC = 0x424e434c, VERSION = 1, COLUMNS = 0x434f4c53, SMALL = 0x4d494e49, WHERE = 0x57484552;
 
     private RegionFile() {}
 
@@ -61,6 +61,45 @@ public final class RegionFile {
         return body.toByteArray();
     }
 
+    /** The caves: which pieces exist, and then the columns of all of them in a row. */
+    static void writeCaves(Path file, CaveRegion r, Names blocks, Names biomes) throws IOException {
+        int n = 0;
+        for (CaveRegion.Chunk c : r.chunks) if (c != null) n += c.n;
+        ByteBuffer where = ByteBuffer.allocate(4 * n);
+        long[] columns = new long[256 * n];
+        n = 0;
+        for (int s = 0; s < r.chunks.length; s++) if (r.chunks[s] != null) for (int i = 0; i < r.chunks[s].n; i++) {
+            where.putInt(r.chunks[s].bands[i] << 10 | s);
+            System.arraycopy(r.chunks[s].parts[i], 0, columns, 256 * n++, 256);
+        }
+        byte[] at = where.array(), data = pack(columns, blocks, biomes);
+        ByteBuffer all = ByteBuffer.allocate(16 + 24 + at.length + data.length);
+        all.putInt(MAGIC).putInt(VERSION).putInt(r.rx).putInt(r.rz).putInt(WHERE).putInt(at.length).putInt(sum(at)).put(at).putInt(COLUMNS).putInt(data.length).putInt(sum(data)).put(data);
+        SafeFile.write(file, all.flip());
+    }
+
+    static CaveRegion readCaves(Path file, int rx, int rz, Names blocks, Names biomes) throws IOException {
+        CaveRegion r = new CaveRegion(rx, rz);
+        try (FileChannel in = FileChannel.open(file, StandardOpenOption.READ)) {
+            byte[] at = section(in, file, rx, rz, WHERE);
+            in.position(0);
+            byte[] data = section(in, file, rx, rz, COLUMNS);
+            if (at == null || data == null || at.length % 4 != 0 || at.length > 4 * 1024 * CaveRegion.BANDS) throw new BrokenFileException("map without columns: " + file, null);
+            long[] columns = new long[at.length * 64];
+            try {
+                columns(data, columns, blocks, biomes);
+                ByteBuffer where = ByteBuffer.wrap(at);
+                for (int i = 0; where.hasRemaining(); i++) {
+                    int k = where.getInt();
+                    System.arraycopy(columns, 256 * i, r.chunk(k & 1023).part(k >> 10), 0, 256);
+                }
+            } catch (IOException | RuntimeException e) {
+                throw new BrokenFileException("file damaged: " + file, e);
+            }
+        }
+        return r;
+    }
+
     /** Damaged content becomes {@link BrokenFileException}; failing to open, another IOException. */
     public static Region read(Path file, int rx, int rz, Names blocks, Names biomes) throws IOException {
         Region r = new Region(rx, rz);
@@ -84,6 +123,18 @@ public final class RegionFile {
     }
 
     private static boolean unpack(FileChannel in, Path file, int rx, int rz, int wanted, long[] out, Names blocks, Names biomes) throws IOException {
+        byte[] data = section(in, file, rx, rz, wanted);
+        if (data == null) return false;
+        try {
+            columns(data, out, blocks, biomes);
+        } catch (IOException | RuntimeException e) {
+            throw new BrokenFileException("file damaged: " + file, e);
+        }
+        return true;
+    }
+
+    /** The content of one section, already checked, or null if the file does not have it. */
+    private static byte[] section(FileChannel in, Path file, int rx, int rz, int wanted) throws IOException {
         try {
             ByteBuffer head = take(in, 16, file);
             if (head.getInt() != MAGIC) throw new BrokenFileException("not a map: " + file, null);
@@ -101,14 +152,9 @@ public final class RegionFile {
                 }
                 byte[] data = take(in, length, file).array();
                 if (sum(data) != sum) throw new BrokenFileException("file damaged: " + file, null);
-                try {
-                    columns(data, out, blocks, biomes);
-                } catch (IOException e) {
-                    throw new BrokenFileException("file damaged: " + file, e);
-                }
-                return true;
+                return data;
             }
-            return false;
+            return null;
         } catch (RuntimeException e) {
             throw new BrokenFileException("file damaged: " + file, e);
         }

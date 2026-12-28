@@ -13,6 +13,17 @@ public final class Shade {
 
     private Shade() {}
 
+    /** The color of a column, with the water over it, before the light. */
+    static int tint(long c, Colors colors) {
+        int biome = Column.biome(c), water = Column.water(c), rgb = colors.of(Column.block(c), biome);
+        if (water == 0) return rgb;
+        int f = colors.of(Column.floor(c), biome), k = DEEP[water];
+        return (rgb >> 16) * k + (f >> 16) * (256 - k) >> 8 << 16 | (rgb >> 8 & 255) * k + (f >> 8 & 255) * (256 - k) >> 8 << 8 | (rgb & 255) * k + (f & 255) * (256 - k) >> 8;
+    }
+
+    /** The light on a floor, from its neighbors to the north and west. In 256ths. */
+    static int slope(int y, long north, long west) { return LIGHT[Math.clamp(step(y, north) * 3L + step(y, west) * 2L, -WIDE, WIDE) + WIDE]; }
+
     private static int step(int y, long other) { return Column.seen(other) ? y - Column.y(other) : 0; }
 
     /** Paints the piece starting at (x0, z0) of the region. Without the neighbor, edge relief copies the inside. @param out ABGR, row by row; what was never read stays transparent */

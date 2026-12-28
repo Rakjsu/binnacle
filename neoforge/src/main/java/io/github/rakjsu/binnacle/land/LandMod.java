@@ -16,6 +16,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 /** The server side. Nothing here may refer to client classes: on a real server they do not exist. */
 @Mod("binnacle")
@@ -28,6 +29,8 @@ public final class LandMod {
         mod.addListener((RegisterTicketControllersEvent e) -> e.register(Loader.TICKETS));
         mod.addListener((ModConfigEvent.Reloading e) -> {
             LandServer s = LandServer.get();
+            var server = ServerLifecycleHooks.getCurrentServer();
+            if (e.getConfig().getSpec() == LandRules.SPEC && server != null) server.execute(() -> server.getPlayerList().getPlayers().forEach(LandNet::caves));
             if (e.getConfig().getSpec() == LandRules.SPEC && s != null) s.server.execute(() -> {
                 s.limits();
                 Loader.start(s);
@@ -54,6 +57,7 @@ public final class LandMod {
         LandServer s = LandServer.get();
         if (p instanceof FakePlayer) return;
         LandNet.hello(p);
+        LandNet.caves(p);
         if (s == null) return;
         Land.Owner o = s.land.meet(p.getUUID(), p.getGameProfile().getName(), System.currentTimeMillis());
         s.changed();

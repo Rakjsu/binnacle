@@ -13,6 +13,8 @@ public final class LandView {
     public record Person(UUID id, String name) {}
 
     public static boolean on;
+    /** Does the server let its players see cave maps? Yes, unless it says otherwise. */
+    public static boolean caves = true;
     public static boolean ready;
     public static final Map<Long, Plot> PLOTS = new HashMap<>();
     public static final Map<Integer, Person> PEOPLE = new HashMap<>();
@@ -46,6 +48,7 @@ public final class LandView {
     /** Left the server. */
     public static void forget() {
         on = false;
+        caves = true;
         leave();
     }
 

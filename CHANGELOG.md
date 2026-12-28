@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+**Cave maps.**
+
+- Underground, the minimap switches to the cave around you on its own, and back when you leave. A house or a treetop does not count.
+- The world map has a **Caves** button and a ruler of heights. Drag it, or use `Ctrl` and the wheel, to light up each floor. One spot can keep several.
+- It is not an x-ray: only floors you could walk to from where you stand show up, up to 40 blocks away. Closed caves, barriers and fences stop it, and ores are not marked.
+- Works in the Nether too. Turn it off in the settings or with a key of your choice; servers can forbid it with `allow_caves`.
+
 ## 0.3.2
 
 - A stranger can no longer place a cable, pipe, hopper or machine just outside your land so that it touches one of yours. Joined that way, a storage network or a chest could be emptied from the other side of the border.

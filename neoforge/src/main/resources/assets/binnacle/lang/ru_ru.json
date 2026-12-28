@@ -135,5 +135,21 @@
   "binnacle.configuration.flows.tooltip": "Поршни, жидкости, раздатчики и огонь снаружи не пересекают границу земли.",
   "binnacle.configuration.mobs.tooltip": "Они не ломают и не уносят блоки.",
   "binnacle.configuration.keep.tooltip": "ONLINE: пока владелец в игре. ALWAYS: всегда. DAYS: пока владелец не отсутствует несколько дней.",
-  "binnacle.configuration.days.tooltip": "Только для DAYS."
+  "binnacle.configuration.days.tooltip": "Только для DAYS.",
+  "key.binnacle.caves": "Включить или выключить карту пещер",
+  "binnacle.cave": "Пещера",
+  "binnacle.map.caves": "Пещеры",
+  "binnacle.map.surface": "Поверхность",
+  "binnacle.map.height": "Высота %s",
+  "binnacle.map.place_caves": "%s, пещеры",
+  "binnacle.configuration.caves": "Пещеры",
+  "binnacle.configuration.caves.button": "Открыть",
+  "binnacle.configuration.caves.tooltip": "Что карта показывает под землёй.",
+  "binnacle.configuration.show_caves": "Карта пещер",
+  "binnacle.configuration.show_caves.tooltip": "Под землёй карта переключается сама. Видно только то, куда можно дойти пешком.",
+  "binnacle.configuration.map": "Карта",
+  "binnacle.configuration.map.button": "Открыть",
+  "binnacle.configuration.map.tooltip": "Что карта может показывать игрокам этого сервера.",
+  "binnacle.configuration.allow_caves": "Разрешить пещеры",
+  "binnacle.configuration.allow_caves.tooltip": "Карта пещер показывает только то, куда игрок может дойти пешком."
 }
