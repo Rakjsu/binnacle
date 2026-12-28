@@ -12,17 +12,21 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.OwnableEntity;
+import net.minecraft.world.entity.TraceableEntity;
 import net.minecraft.world.entity.decoration.HangingEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.vehicle.AbstractMinecart;
 import net.minecraft.world.entity.vehicle.ContainerEntity;
 import net.minecraft.world.entity.vehicle.VehicleEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.block.BasePressurePlateBlock;
 import net.minecraft.world.level.block.ButtonBlock;
+import net.minecraft.world.level.block.TripWireBlock;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
@@ -37,6 +41,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityMobGriefingEvent;
+import net.neoforged.neoforge.event.entity.EntityMountEvent;
 import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDestroyBlockEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
@@ -67,6 +72,7 @@ public final class Guard {
         bus.addListener(EventPriority.HIGH, Guard::destroys);
         bus.addListener(EventPriority.LOW, Guard::ignites);
         bus.addListener(Guard::leaves);
+        bus.addListener(EventPriority.HIGH, Guard::boards);
     }
 
     /** The block, or its other half: a double chest on the border belongs to whoever has either half. */
@@ -83,7 +89,7 @@ public final class Guard {
         Land.Plot p = LandServer.at(level, pos);
         if (p == null || !p.owner().open()) return false;
         var b = level.getBlockState(pos).getBlock();
-        return b instanceof DoorBlock || b instanceof TrapDoorBlock || b instanceof FenceGateBlock || b instanceof ButtonBlock || b instanceof LeverBlock;
+        return b instanceof DoorBlock || b instanceof TrapDoorBlock || b instanceof FenceGateBlock || b instanceof ButtonBlock || b instanceof LeverBlock || b instanceof BasePressurePlateBlock || b instanceof TripWireBlock;
     }
 
     /**
@@ -142,7 +148,7 @@ public final class Guard {
         return off() || !changes(level, mind) || !LandServer.denies(level, pos, mind instanceof Player p ? p : null);
     }
 
-    /** The bucket: what counts is the block the liquid lands in. */
+    /** The bucket, and what is placed without clicking a block: what counts is where it lands. */
     public static boolean mayPour(Level level, BlockPos pos, Player who) {
         if (off() || !LandRules.BLOCKS.get() || !LandServer.denies(level, pos, who)) return true;
         tell(who, level, pos);
@@ -197,11 +203,11 @@ public final class Guard {
         if (!off() && LandRules.CREATURES.get() && e.getSource().getEntity() instanceof Player p && guarded(e.getEntity(), p)) e.setCanceled(true);
     }
 
-    private static final String FROM = "binnacle_from";
+    private static final String FROM = "binnacle_from", BY = "binnacle_by";
 
     /** Projectiles and TNT remember the chunk they came from: it answers for them when no player is behind them. */
     private static void leaves(EntityJoinLevelEvent e) {
-        if (off() || e.getLevel().isClientSide || !(e.getEntity() instanceof Projectile || e.getEntity() instanceof PrimedTnt) || e.getEntity().getPersistentData().contains(FROM)) return;
+        if (off() || e.getLevel().isClientSide || e.loadedFromDisk() || !(e.getEntity() instanceof Projectile || e.getEntity() instanceof PrimedTnt || e.getEntity() instanceof AbstractMinecart) || e.getEntity().getPersistentData().contains(FROM)) return;
         e.getEntity().getPersistentData().putLong(FROM, e.getEntity().blockPosition().asLong());
     }
 
@@ -209,6 +215,38 @@ public final class Guard {
     private static boolean arrives(Entity e, BlockPos to) {
         BlockPos from = e.getPersistentData().contains(FROM) ? BlockPos.of(e.getPersistentData().getLong(FROM)) : e.blockPosition();
         return Land.flows(LandServer.at(e.level(), from), LandServer.at(e.level(), to));
+    }
+
+    public static void sign(Entity cart, Player who) { cart.getPersistentData().putUUID(BY, who.getUUID()); }
+
+    /** May this minecart take what is here? Whoever put it down answers for it; if nobody did, the place it came from. A cart older than this rule is left alone. */
+    public static boolean mayTake(Entity cart, BlockPos pos) {
+        if (off() || !LandRules.OPENING.get()) return true;
+        BlockState state = cart.level().getBlockState(pos);
+        return takes(cart, pos) && (!(state.getBlock() instanceof ChestBlock) || state.getValue(ChestBlock.TYPE) == ChestType.SINGLE || takes(cart, pos.relative(ChestBlock.getConnectedDirection(state))));
+    }
+
+    private static boolean takes(Entity cart, BlockPos pos) {
+        var data = cart.getPersistentData();
+        return data.hasUUID(BY) ? mayChange(cart.level(), pos, data.getUUID(BY)) : !data.contains(FROM) || arrives(cart, pos);
+    }
+
+    /** Buttons, plates, tripwires and targets: feet, arrows and thrown items answer for whoever is behind them. */
+    public static boolean mayPress(Level level, BlockPos pos, Entity what) {
+        if (off() || level.isClientSide || !LandRules.OPENING.get() || LandServer.at(level, pos) == null || open(level, pos)) return true;
+        Entity mind = what.getControllingPassenger() instanceof Player rider ? rider : what instanceof TraceableEntity t && t.getOwner() != null ? t.getOwner() : what;
+        if (mind instanceof Player who) return !denies(level, pos, who);
+        return !(what instanceof Projectile) || !LandRules.FLOWS.get() || arrives(what, pos);
+    }
+
+    /** May this person's food call this animal? */
+    public static boolean mayLure(Entity animal, Entity who) { return off() || !(who instanceof Player p) || !LandRules.CREATURES.get() || !guarded(animal, p); }
+
+    /** A boat or minecart picks up the animals it touches: a stranger's one leaves them where they are. */
+    private static void boards(EntityMountEvent e) {
+        Entity animal = e.getEntityMounting(), ride = e.getEntityBeingMounted();
+        if (!e.isMounting() || off() || e.getLevel().isClientSide || !LandRules.CREATURES.get() || !(ride instanceof VehicleEntity) || animal instanceof Player || animal instanceof Enemy) return;
+        if (ride.getFirstPassenger() instanceof Player driver ? guarded(animal, driver) : !takes(ride, animal.blockPosition())) e.setCanceled(true);
     }
 
     private static void shoots(ProjectileImpactEvent e) {

@@ -10,6 +10,8 @@ modId="${mod_id}"
 version="${mod_version}"
 displayName="${mod_name}"
 authors="${mod_authors}"
+logoFile="binnacle_logo.png"
+logoBlur=false
 description='''
 A minimap, a world map and waypoints, light on your computer. Joins any server. If the server has it too, it also protects land and keeps chunks loaded.
 '''

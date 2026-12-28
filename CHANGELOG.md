@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.1
+
+Land protection, tighter. A stranger can no longer:
+
+- take items from a chest with a hopper minecart rolled in from outside;
+- press buttons, targets, pressure plates or tripwires with arrows, thrown items or feet, unless the owner left the doors open to everyone;
+- lure animals away with food, or carry them off in a boat or minecart;
+- place lily pads on someone's water.
+
+Also new: an icon in the mod list. An old notice no longer comes back as "Done" in red.
+
 ## 0.3.0
 
 First public release, for NeoForge 1.21.1.
