@@ -1,47 +1,60 @@
-# Binnacle
+<p align="center"><img src="docs/page/banner.png" width="880" alt="Binnacle: your world on a brass dial. Light map mod for NeoForge 1.21.1"></p>
 
-**A light map mod for NeoForge 1.21.1: minimap, world map, waypoints and, on servers, land protection.**
+<p align="center">
+<a href="https://github.com/Rakjsu/binnacle/releases/latest"><img src="docs/page/btn-download.png" width="210" alt="Download"></a>
+<a href="https://github.com/Rakjsu/binnacle#readme"><img src="docs/page/btn-curseforge-soon.png" width="210" alt="CurseForge: coming soon"></a>
+<a href="https://github.com/Rakjsu/binnacle/issues"><img src="docs/page/btn-bugs.png" width="210" alt="Report a bug"></a>
+<a href="https://discord.gg/yPHehdCnrg"><img src="docs/page/btn-discord.png" width="210" alt="Discord"></a>
+</p>
 
-[Download](https://github.com/Rakjsu/binnacle/releases/latest) · [Report a bug](https://github.com/Rakjsu/binnacle/issues) · [Discord](https://discord.gg/yPHehdCnrg)
+<p align="center"><b>Minimap, world map, waypoints and, on servers, land protection. Made to weigh almost nothing.</b></p>
 
-![The brass minimap in the corner of the screen](docs/minimap.png)
+<img src="docs/page/head-minimap.png" width="880" alt="A dial in the corner">
+<img src="docs/page/minimap.png" width="880" alt="The minimap at three zoom levels: close, normal and far">
 
-## What it does
+Round, in brass, with coordinates and biome. Press `Z` to change the zoom. Choose the size, the corner and whether it turns with you.
 
-- **Minimap.** Round, in brass, with coordinates and biome. Pick the zoom, the size and the corner, and whether it turns with you.
-- **World map.** Press `M`. Everything you explored stays there, with relief, from single blocks to whole regions.
-- **Waypoints.** Press `B` where you stand, or right-click the map. They show on the maps and in the world. Your last death is marked for you.
-- **Creatures and players.** Only the ones you could see yourself. Nothing underground, invisible or sneaking is revealed.
+Creatures and players show up too, but **only the ones you could see yourself**. Nothing underground, invisible or sneaking is revealed.
 
-![The world map with creatures around the player](docs/map.png)
+<img src="docs/page/head-map.png" width="880" alt="Everything you explored">
+<img src="docs/page/map.png" width="880" alt="The world map around the player, with creatures">
 
-## Land, when the server has it too
+Press `M`. The map keeps every place you have been, with relief, from single blocks to whole regions. Other dimensions have their own.
 
-Open the map, choose **Land** and paint chunks to protect them. Strangers cannot break, place, open, hurt animals or push things in from outside. Friends you add can. You can also keep some chunks loaded, so machines go on working while you are far away.
+<img src="docs/page/nether.png" width="880" alt="The Nether on the world map">
 
-By default each player gets 64 protected chunks and 9 loaded ones, and those stay loaded only while the owner is online. The server can change all of it. If FTB Chunks is installed, this part turns itself off.
+<img src="docs/page/head-waypoints.png" width="880" alt="Waypoints that wait for you">
+<img src="docs/page/waypoints.png" width="880" alt="Two waypoints seen in the world, one with its name and distance">
 
-![Protected land on the map](docs/land.png)
+Press `B` where you stand, or right-click the map. They show on the minimap, on the world map and in the world itself. The place of your last death is marked for you.
 
-Admins have `/binnacle land info`, `clear`, `limit` and `bypass`.
+<img src="docs/page/head-land.png" width="880" alt="Land that stays yours">
+<img src="docs/page/land.png" width="880" alt="Protected land on the map: yours in gold, a friend's in green">
 
-**Known gaps:** a stranger can still press a wooden button with an arrow, lure an animal with food, or pull items out of a chest with a hopper minecart under it. A mod that changes blocks without telling the game who did it is not stopped either.
+When the server has Binnacle too, choose **Land** on the map and paint chunks to protect them.
 
-## How light it is
+| Strangers cannot | You can |
+|---|---|
+| Break, place or pour | Add friends, who can do all of it |
+| Open chests, machines and doors | Leave doors and buttons open to everyone |
+| Hurt animals and villagers | Keep some chunks loaded, so machines go on working while you are far away |
+| Push, burn or blow things up from outside | |
 
-The same flight over new terrain, in the same world, on the same computer. Average of three runs, with Binnacle 0.1.0.
+Each player gets 64 protected chunks and 9 loaded ones, and those stay loaded only while the owner is online. The server can change all of it. Admins have `/binnacle land info`, `clear`, `limit` and `bypass`. If FTB Chunks is installed, this part turns itself off.
 
-| | JourneyMap 6.0.10 | FTB Chunks 2101.1.24 | Binnacle |
-|---|---|---|---|
-| Background CPU per second, flying | about 530 ms | about 115 ms | **3.1 ms** |
-| Background CPU per second, standing still | about 300 ms | about 40 ms | **3.6 ms** |
-| Map files on disk | 13.8 MB | 0.42 MB | **0.32 MB** |
+<img src="docs/page/head-light.png" width="880" alt="Light on your computer">
+<img src="docs/page/light.png" width="880" alt="Background CPU each second while flying: JourneyMap 530 ms, FTB Chunks 115 ms, Binnacle 3.1 ms. Map files: 13.8, 0.42 and 0.32 MB">
 
-These numbers come from one computer, and yours will differ. The other two mods also do things Binnacle does not, such as JourneyMap's cave maps.
+Measured with Binnacle 0.1.0, JourneyMap 6.0.10 and FTB Chunks 2101.1.24. It was also tested with Sodium, with Iris and a shader, and in a modpack of more than 200 mods.
 
-It was tested with Sodium, with Iris and a shader, and in a modpack of more than 200 mods.
+<img src="docs/page/head-honest.png" width="880" alt="What to expect">
 
-## Install
+- **No cave maps yet.** JourneyMap has them. Binnacle shows the surface, and the first open floor in the Nether.
+- **The numbers come from one computer.** Yours will differ.
+- **Land protection has known gaps.** A stranger can still press a wooden button with an arrow, lure an animal with food, or pull items out of a chest with a hopper minecart under it. A mod that changes blocks without telling the game who did it is not stopped either.
+- **Not tested yet:** a server with many players online.
+
+<img src="docs/page/head-install.png" width="880" alt="Install">
 
 1. Install NeoForge 21.1.268 or newer for Minecraft 1.21.1.
 2. Put the jar from [Releases](https://github.com/Rakjsu/binnacle/releases/latest) in your `mods` folder.
