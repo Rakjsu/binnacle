@@ -1,0 +1,502 @@
+package io.github.rakjsu.binnacle.client;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import io.github.rakjsu.binnacle.Binnacle;
+import io.github.rakjsu.binnacle.core.Tiles;
+import io.github.rakjsu.binnacle.core.Waypoint;
+import io.github.rakjsu.binnacle.land.LandNet;
+import io.github.rakjsu.binnacle.land.LandView;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.client.gui.ConfigurationScreen;
+import org.joml.Matrix4f;
+import org.lwjgl.glfw.GLFW;
+
+/** The world map: the larger brass plate is the map; the smaller one, the waypoint list. */
+public final class MapScreen extends Screen {
+    /** Blocks per screen dot: from very near to very far. */
+    private static final double NEAREST = 1 / 12.0, FARTHEST = 16, CROWD = 1.5;
+    private static final int GAP = 5, FRAME = 16, SIDE = 122;
+    private static double lastScale = .5;
+
+    final MapSession session;
+    private TileCache tiles;
+    /** Set while the player is editing land. */
+    private LandMode land;
+    private EditBox friend;
+    private static final String[] HOW = {"paint", "erase", "keep", "pan"};
+    private int howLines;
+    /** The block at the map centre, and how many blocks fit in one real screen dot. */
+    double centerX, centerZ, scale = lastScale;
+    private boolean follow = true, dragging;
+    int x0, y0, x1, y1;
+    private final long[] times = new long[1024];
+    private int frames;
+
+    public MapScreen(MapSession session) {
+        super(Component.translatable("binnacle.map"));
+        this.session = session;
+    }
+
+    /** Also on return from another screen: while that one is open, the tiles take no GPU memory. */
+    @Override public void added() {
+        tiles = new TileCache(session);
+        session.open(tiles);
+    }
+
+    @Override public boolean isPauseScreen() { return false; }
+
+    @Override protected void init() {
+        x0 = GAP + FRAME;
+        y0 = GAP + FRAME;
+        x1 = width - SIDE - 2 * GAP - FRAME;
+        y1 = height - GAP - FRAME;
+        addRenderableWidget(new BrassButton(x1 - 38, y1 - 18, 15, 14, Component.literal("-"), b -> zoom(1, (x0 + x1) / 2.0, (y0 + y1) / 2.0)));
+        addRenderableWidget(new BrassButton(x1 - 19, y1 - 18, 15, 14, Component.literal("+"), b -> zoom(-1, (x0 + x1) / 2.0, (y0 + y1) / 2.0)));
+        int right = width - GAP - 10, left = width - SIDE - GAP + 10;
+        int y = height - GAP - (tall() ? 82 : 12) - 18;
+        if (land != null) {
+            landButtons(left, right, y);
+            return;
+        }
+        addRenderableWidget(new BrassButton(left, y, right - left, 16, Component.translatable("binnacle.map.settings"), b -> ModList.get().getModContainerById(Binnacle.ID).ifPresent(m -> minecraft.setScreen(new ConfigurationScreen(m, this)))));
+        addRenderableWidget(new BrassButton(left, y - 19, right - left, 16, Component.translatable("binnacle.map.center"), b -> follow = true));
+        addRenderableWidget(new BrassButton(left, y - 38, right - left, 16, Component.translatable("binnacle.map.new"), b -> {
+            LocalPlayer p = minecraft.player;
+            minecraft.setScreen(new WaypointScreen(this, null, Marks.fresh(p.getBlockX(), p.getBlockY(), p.getBlockZ())));
+        }));
+        if (LandView.on) addRenderableWidget(new BrassButton(left, y - 57, right - left, 16, Component.translatable("binnacle.land"), b -> land(true)));
+        listTop = GAP + 28;
+        listBottom = y - (LandView.on ? 61 : 42);
+    }
+
+    private String fit(String text, int wide) { return font.width(text) <= wide ? text : font.plainSubstrByWidth(text, wide - font.width("…")) + "…"; }
+
+    private void land(boolean on) {
+        if (land != null) land.close();
+        land = on ? new LandMode(this) : null;
+        rebuildWidgets();
+    }
+
+    private void landButtons(int left, int right, int y) {
+        int lines = 0;
+        for (String k : HOW) lines += font.split(Component.translatable("binnacle.land.how." + k), SIDE - 22).size();
+        howLines = tall() ? lines : 0;      // in a short window, the friend list needs the room
+        listTop = GAP + 27 + 9 * howLines + 14;
+        listBottom = y - 63;
+        String typed = friend == null ? "" : friend.getValue();
+        friend = addRenderableWidget(new EditBox(font, left + 5, y - 52, right - left - 10, 10, Component.translatable("binnacle.land.friend_name")));
+        friend.setBordered(false);
+        friend.setMaxLength(16);
+        friend.setTextColor(Art.CREAM);
+        friend.setHint(Component.translatable("binnacle.land.friend_name").withColor(0x969cac));
+        friend.setValue(typed);
+        addRenderableWidget(new BrassButton(left, y - 38, right - left, 16, Component.translatable("binnacle.land.add_friend"), b -> addFriend()));
+        addRenderableWidget(new BrassButton(left, y - 19, right - left, 16, doors(), b -> LandNet.send(new LandNet.Doors(!LandView.mine.open()))));
+        addRenderableWidget(new BrassButton(left, y, right - left, 16, Component.translatable("binnacle.land.back"), b -> land(false)));
+    }
+
+    private static Component doors() { return Component.translatable(LandView.mine.open() ? "binnacle.land.doors_open" : "binnacle.land.doors_closed"); }
+
+    private void addFriend() {
+        if (friend.getValue().isBlank()) return;
+        LandNet.send(new LandNet.Friend(friend.getValue(), true));
+        friend.setValue("");
+    }
+
+    /** The right plate in Land mode: how to use it, and the friend list. */
+    private void landSide(GuiGraphics g, int mouseX, int mouseY) {
+        int left = width - SIDE - GAP, middle = left + SIDE / 2;
+        for (var w : children()) if (w instanceof BrassButton b && b.getY() == height - GAP - (tall() ? 82 : 12) - 37) b.setMessage(doors());
+        Component title = Component.translatable("binnacle.land");
+        g.drawString(font, title, middle - font.width(title) / 2, GAP + 11, Art.GOLD, false);
+        g.fill(left + 20, GAP + 22, left + SIDE - 20, GAP + 23, 0xff64401a);
+        int y = GAP + 27;
+        if (howLines > 0) for (String k : HOW) for (var l : font.split(Component.translatable("binnacle.land.how." + k), SIDE - 22)) {
+            g.drawString(font, l, left + 11, y, Art.DIM, false);
+            y += 9;
+        }
+        g.drawString(font, Component.translatable("binnacle.land.friends"), left + 11, listTop - 11, Art.GOLD, false);
+        List<String> all = LandView.mine.friends();
+        scroll = Mth.clamp(scroll, 0, Math.max(0, all.size() * 17 - (listBottom - listTop)));
+        g.enableScissor(left, listTop, left + SIDE, listBottom);
+        Art.Pieces rows = new Art.Pieces(g);
+        for (int i = 0; i < all.size(); i++) Art.box(rows, i == friendRow(mouseX, mouseY) ? Art.Box.ROW_LIT : Art.Box.ROW, left + 10, listTop + i * 17 - scroll, SIDE - 20, 15);
+        rows.draw();
+        for (int i = 0; i < all.size(); i++) {
+            g.drawString(font, fit(all.get(i), SIDE - 42), left + 15, listTop + i * 17 - scroll + 4, Art.CREAM, false);
+            g.drawString(font, "x", left + SIDE - 19, listTop + i * 17 - scroll + 3, Art.NORTH, false);
+        }
+        g.disableScissor();
+        Art.Pieces box = new Art.Pieces(g);
+        Art.box(box, Art.Box.ROW, left + 10, friend.getY() - 4, SIDE - 20, 15);
+        box.draw();
+    }
+
+    private int friendRow(double x, double y) {
+        if (x < width - SIDE - GAP + 10 || x >= width - GAP - 10 || y < listTop || y >= listBottom) return -1;
+        int i = (int) (y - listTop + scroll) / 17;
+        return i < LandView.mine.friends().size() ? i : -1;
+    }
+
+    /** Room for the compass rose? In a small window, the list needs the space. */
+    private boolean tall() { return height >= 300; }
+
+    @Override public void removed() {
+        if (land != null) land.close();
+        land = null;
+        lastScale = scale;
+        session.open(null);
+        tiles.close();
+    }
+
+    private double gui() { return minecraft.getWindow().getGuiScale(); }
+    double blockX(double mouseX) { return centerX + (mouseX - (x0 + x1) / 2.0) * gui() * scale; }
+    double blockZ(double mouseY) { return centerZ + (mouseY - (y0 + y1) / 2.0) * gui() * scale; }
+    double screenX(double blockX) { return (x0 + x1) / 2.0 + (blockX - centerX) / scale / gui(); }
+    double screenY(double blockZ) { return (y0 + y1) / 2.0 + (blockZ - centerZ) / scale / gui(); }
+    boolean onMap(double x, double y) { return x >= x0 && x < x1 && y >= y0 && y < y1; }
+
+    void goTo(double x, double z) {
+        follow = false;
+        centerX = x;
+        centerZ = z;
+    }
+
+    /** The block under the pointer stays under it. */
+    private void zoom(double notches, double mouseX, double mouseY) {
+        double bx = blockX(mouseX), bz = blockZ(mouseY);
+        scale = Mth.clamp(scale * Math.pow(1.35, notches), NEAREST, FARTHEST);
+        if (follow) return;
+        centerX += bx - blockX(mouseX);
+        centerZ += bz - blockZ(mouseY);
+    }
+
+    @Override public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float part) {
+        g.fill(0, 0, width, height, 0xff0a0e18);
+        Art.Pieces p = new Art.Pieces(g);
+        Art.plate(p, GAP, GAP, x1 + FRAME - GAP, height - 2 * GAP);
+        Art.plate(p, width - SIDE - GAP, GAP, SIDE, height - 2 * GAP);
+        if (tall()) Art.rose(p, width - GAP - SIDE / 2 - 29, height - GAP - 74);
+        p.draw();
+    }
+
+    @Override public void render(GuiGraphics g, int mouseX, int mouseY, float part) {
+        LocalPlayer p = minecraft.player;
+        if (p == null || MapSession.current() != session) {       // changed dimension with the map open
+            onClose();
+            return;
+        }
+        long start = System.nanoTime();
+        double px = Mth.lerp(part, p.xo, p.getX()), pz = Mth.lerp(part, p.zo, p.getZ());
+        if (follow) {
+            centerX = px;
+            centerZ = pz;
+        }
+        renderBackground(g, mouseX, mouseY, part);
+        g.fill(x0 - 1, y0 - 1, x1 + 1, y1 + 1, 0xffbe9248);
+        g.fill(x0, y0, x1, y1, 0xff0d121f);
+        ruler(g);
+        g.enableScissor(x0, y0, x1, y1);
+        tiles.frame();
+        terrain(g);
+        if (land != null) land.draw(g);
+        Art.Pieces over = new Art.Pieces(g);
+        if (land == null) creatures(over, part);
+        double ax = screenX(px), ay = screenY(pz);
+        Art.arrow(over, (float) Mth.clamp(ax, x0 + 5, x1 - 5), (float) Mth.clamp(ay, y0 + 5, y1 - 5), p.getViewYRot(part), 6);
+        labels(over, mouseX, mouseY);
+        over.draw();
+        if (land == null && scale <= CROWD) for (Creatures.Spot who : Creatures.all()) if (who.kind() == Creatures.Kind.PLAYER) {
+            float fx = (float) screenX(who.x(part)), fy = (float) screenY(who.z(part));
+            if (onMap(fx, fy)) Creatures.face(g, who, fx, fy);
+        }
+        texts(g, mouseX, mouseY);
+        if (land != null) land.words(g, font, mouseX, mouseY);
+        g.disableScissor();
+        side(g, mouseX, mouseY);
+        for (var w : renderables) w.render(g, mouseX, mouseY, part);
+        times[frames++ & times.length - 1] = System.nanoTime() - start;
+    }
+
+    /** Ruler around the map: each long mark is worth 100 dots. */
+    private void ruler(GuiGraphics g) {
+        g.drawManaged(() -> {
+            for (int i = 0, x = x0; x < x1; i++, x += 6) {
+                int n = i % 5 == 0 ? 4 : 2, c = i % 5 == 0 ? 0xffd6b66e : 0xff5c647a;
+                g.fill(x, y0 - 2 - n, x + 1, y0 - 2, c);
+                g.fill(x, y1 + 2, x + 1, y1 + 2 + n, c);
+            }
+            for (int i = 0, y = y0; y < y1; i++, y += 6) {
+                int n = i % 5 == 0 ? 4 : 2, c = i % 5 == 0 ? 0xffd6b66e : 0xff5c647a;
+                g.fill(x0 - 2 - n, y, x0 - 2, y + 1, c);
+                g.fill(x1 + 2, y, x1 + 2 + n, y + 1, c);
+            }
+        });
+    }
+
+    private void terrain(GuiGraphics g) {
+        // one tile dot per screen dot, or a bit finer; on a huge screen, go up a level to fit in memory
+        int level = Mth.clamp(Mth.floor(Math.log(scale * 1.0001) / Math.log(2)), 0, Tiles.LEVELS - 1);
+        double wide = (x1 - x0) * gui() * scale, high = (y1 - y0) * gui() * scale;
+        while (level < Tiles.LEVELS - 1 && (wide / (512 << level) + 2) * (high / (512 << level) + 2) > TileCache.MAX - 6) level++;
+        RenderSystem.enableBlend();
+        for (int l = Math.min(Tiles.LEVELS - 1, level + 1); l > level; l--) layer(g, l, false);       // until the right one arrives, the level above will do
+        layer(g, level, true);
+    }
+
+    private void layer(GuiGraphics g, int level, boolean want) {
+        int size = 512 << level;
+        int tx0 = Mth.floor(blockX(x0) / size), tx1 = Mth.floor(blockX(x1) / size), tz0 = Mth.floor(blockZ(y0) / size), tz1 = Mth.floor(blockZ(y1) / size);
+        int mx = Mth.floor(centerX / size), mz = Mth.floor(centerZ / size), rings = Math.max(Math.max(tx1 - mx, mx - tx0), Math.max(tz1 - mz, mz - tz0));
+        boolean smooth = scale > 1 << level || scale > 1;
+        Matrix4f m = g.pose().last().pose();
+        for (int ring = 0; ring <= rings; ring++)       // from the middle out, in the order one looks
+            for (int tz = Math.max(tz0, mz - ring); tz <= Math.min(tz1, mz + ring); tz++) for (int tx = Math.max(tx0, mx - ring); tx <= Math.min(tx1, mx + ring); tx++) {
+                if (Math.max(Math.abs(tx - mx), Math.abs(tz - mz)) != ring) continue;
+                int id = tiles.texture(level, tx, tz, smooth, want);
+                if (id == 0) continue;
+                float ax = (float) screenX((double) tx * size), ay = (float) screenY((double) tz * size), bx = (float) screenX((tx + 1.0) * size), by = (float) screenY((tz + 1.0) * size);
+                RenderSystem.setShaderTexture(0, id);
+                RenderSystem.setShader(GameRenderer::getPositionTexShader);
+                BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+                b.addVertex(m, ax, ay, 0).setUv(0, 0);
+                b.addVertex(m, ax, by, 0).setUv(0, 1);
+                b.addVertex(m, bx, by, 0).setUv(1, 1);
+                b.addVertex(m, bx, ay, 0).setUv(1, 0);
+                BufferUploader.drawWithShader(b.buildOrThrow());
+            }
+    }
+
+    /** The waypoints of this dimension, in list order. */
+    private List<Waypoint> marks() {
+        String here = Marks.here();
+        return Marks.all().stream().filter(w -> w.dimension().equals(here)).toList();
+    }
+
+    private static final int ROW = 24;
+    private int listTop, listBottom, scroll;
+
+    private Waypoint row(double x, double y) {
+        if (x < width - SIDE - GAP + 10 || x >= width - GAP - 10 || y < listTop || y >= listBottom) return null;
+        int i = (int) (y - listTop + scroll) / ROW;
+        List<Waypoint> all = marks();
+        return i < all.size() && (int) (y - listTop + scroll) % ROW < ROW - 3 ? all.get(i) : null;
+    }
+
+    private Waypoint pointed(double x, double y) {
+        if (!onMap(x, y)) return null;
+        Waypoint best = null;
+        double near = 49;
+        for (Waypoint w : marks()) {
+            double dx = screenX(w.x() + .5) - x, dy = screenY(w.z() + .5) - y;
+            if (w.visible() && dx * dx + dy * dy < near) {
+                near = dx * dx + dy * dy;
+                best = w;
+            }
+        }
+        return best;
+    }
+
+    /** New waypoint at the pointer. Height comes from the map; if unknown, the player's is used. */
+    private void create(double mouseX, double mouseY) {
+        int bx = Mth.floor(blockX(mouseX)), bz = Mth.floor(blockZ(mouseY)), y = minecraft.player.getBlockY();
+        session.ask(a -> a.heightAt(bx, bz)).thenAcceptAsync(h -> {
+            if (minecraft.screen == this) minecraft.setScreen(new WaypointScreen(this, null, Marks.fresh(bx, h == null ? y : h + 1, bz)));
+        }, minecraft);
+    }
+
+    private void edit(Waypoint w) { minecraft.setScreen(new WaypointScreen(this, w, w)); }
+
+    private void creatures(Art.Pieces p, float part) {
+        if (scale > CROWD) return;      // zoomed out, it would be a smear of dots
+        for (Creatures.Spot who : Creatures.all()) {
+            float x = (float) screenX(who.x(part)), y = (float) screenY(who.z(part));
+            if (!onMap(x, y)) continue;
+            Creatures.draw(p, who, x, y);
+            if (who.kind() == Creatures.Kind.PLAYER) {
+                int wide = font.width(who.who().getName());
+                Art.plaque(p, Math.round(x - (wide + 9) / 2f), Math.round(y + 7), wide + 9, 12);
+            }
+        }
+    }
+
+    private String under = "";
+    private int underX = Integer.MIN_VALUE, underZ;
+
+    private void labels(Art.Pieces p, int mouseX, int mouseY) {
+        int bx = onMap(mouseX, mouseY) ? Mth.floor(blockX(mouseX)) : minecraft.player.getBlockX(), bz = onMap(mouseX, mouseY) ? Mth.floor(blockZ(mouseY)) : minecraft.player.getBlockZ();
+        if (bx != underX || bz != underZ) {
+            underX = bx;
+            underZ = bz;
+            under = bx + "  " + bz;
+        }
+        Art.plaque(p, x0 + 4, y1 - 18, font.width(under) + 11, 14);
+        Art.plaque(p, x0 + 4, y0 + 4, font.width(place()) + 11, 14);
+        for (Waypoint w : marks()) {
+            if (!w.visible()) continue;
+            float x = (float) screenX(w.x() + .5), y = (float) screenY(w.z() + .5);
+            if (x < x0 - 60 || x > x1 + 60 || y < y0 - 20 || y > y1 + 20) continue;
+            Art.marker(p, x, y, w.color());
+            int wide = font.width(w.name());
+            Art.plaque(p, Math.round(x - (wide + 9) / 2f), Math.round(y + 7), wide + 9, 12);
+        }
+    }
+
+    private Component place() { return Component.translatableWithFallback(minecraft.level.dimension().location().toLanguageKey("dimension"), minecraft.level.dimension().location().getPath()); }
+
+    private void texts(GuiGraphics g, int mouseX, int mouseY) {
+        g.drawManaged(() -> {
+            g.drawString(font, under, x0 + 10, y1 - 15, Art.CREAM, false);
+            g.drawString(font, place(), x0 + 10, y0 + 7, Art.CREAM, false);
+            if (land == null && scale <= CROWD) for (Creatures.Spot who : Creatures.all()) if (who.kind() == Creatures.Kind.PLAYER) {
+                float x = (float) screenX(who.x(1)), y = (float) screenY(who.z(1));
+                if (onMap(x, y)) g.drawString(font, who.who().getName(), Math.round(x - (font.width(who.who().getName()) + 9) / 2f) + 5, Math.round(y + 7) + 2, Art.CREAM, false);
+            }
+            for (Waypoint w : marks()) {
+                float x = (float) screenX(w.x() + .5), y = (float) screenY(w.z() + .5);
+                if (w.visible() && x > x0 - 60 && x < x1 + 60 && y > y0 - 20 && y < y1 + 20) g.drawString(font, w.name(), Math.round(x - (font.width(w.name()) + 9) / 2f) + 5, Math.round(y + 7) + 2, Art.CREAM, false);
+            }
+        });
+    }
+
+    private void side(GuiGraphics g, int mouseX, int mouseY) {
+        if (land != null) {
+            landSide(g, mouseX, mouseY);
+            return;
+        }
+        int left = width - SIDE - GAP, middle = left + SIDE / 2;
+        Component title = Component.translatable("binnacle.map.waypoints");
+        g.drawString(font, title, middle - font.width(title) / 2, GAP + 11, Art.GOLD, false);
+        g.fill(left + 20, GAP + 22, left + SIDE - 20, GAP + 23, 0xff64401a);
+        List<Waypoint> all = marks();
+        scroll = Mth.clamp(scroll, 0, Math.max(0, all.size() * ROW - (listBottom - listTop)));
+        Waypoint lit = row(mouseX, mouseY);
+        if (lit == null) lit = pointed(mouseX, mouseY);
+        g.enableScissor(left, listTop, left + SIDE, listBottom);
+        LocalPlayer p = minecraft.player;
+        int first = scroll / ROW, last = Math.min(all.size(), (scroll + listBottom - listTop) / ROW + 1);
+        Art.Pieces rows = new Art.Pieces(g);
+        for (int i = first; i < last; i++) {
+            Waypoint w = all.get(i);
+            int y = listTop + i * ROW - scroll;
+            Art.box(rows, w == lit ? Art.Box.ROW_LIT : Art.Box.ROW, left + 10, y, SIDE - 20, ROW - 3);
+            Art.marker(rows, left + 20, y + 10.5f, w.visible() ? w.color() : 0x3a4256);
+        }
+        rows.draw();
+        g.drawManaged(() -> {
+            for (int i = first; i < last; i++) {
+                Waypoint w = all.get(i);
+                int y = listTop + i * ROW - scroll, color = w.visible() ? Art.CREAM : Art.DIM;
+                g.drawString(font, fit(w.name(), SIDE - 44), left + 30, y + 2, color, false);
+                g.drawString(font, (int) w.distance(p.getX(), p.getY(), p.getZ()) + " m", left + 30, y + 11, Art.DIM, false);
+                g.drawString(font, "...", left + SIDE - 22, y + 10, Art.GOLD, false);
+            }
+        });
+        g.disableScissor();
+        if (all.isEmpty()) g.drawWordWrap(font, Component.translatable("binnacle.map.empty"), left + 12, listTop + 2, SIDE - 24, Art.DIM);
+        if (lit != null && row(mouseX, mouseY) != null) setTooltipForNextRenderPass(Component.translatable("binnacle.map.row_hint"));
+    }
+
+    @Override public boolean mouseClicked(double x, double y, int button) {
+        if (super.mouseClicked(x, y, button) || getChildAt(x, y).isPresent()) return true;       // a right click on a button does not count for the map below
+        if (land != null) {
+            int i = friendRow(x, y);
+            if (i >= 0 && x > width - GAP - 26) LandNet.send(new LandNet.Friend(LandView.mine.friends().get(i), false));
+            if (!onMap(x, y)) return false;
+            setFocused(null);
+            return button == 2 ? dragging = true : land.press(x, y, button);
+        }
+        Waypoint w = row(x, y);
+        if (w != null) {
+            if (button == 1 || x > width - GAP - 26) edit(w);
+            else goTo(w.x() + .5, w.z() + .5);
+            return true;
+        }
+        if (button == 1 && onMap(x, y)) {
+            w = pointed(x, y);
+            if (w != null) edit(w);
+            else create(x, y);
+            return true;
+        }
+        if (button == 0 && onMap(x, y)) return dragging = true;
+        return false;
+    }
+
+    @Override public boolean mouseReleased(double x, double y, int button) {
+        dragging = false;
+        if (land != null) land.release();
+        return super.mouseReleased(x, y, button);
+    }
+
+    @Override public boolean mouseDragged(double x, double y, int button, double dx, double dy) {
+        if (land != null && !dragging && land.drag(x, y)) return true;
+        if (!dragging) return super.mouseDragged(x, y, button, dx, dy);
+        follow = false;
+        centerX -= dx * gui() * scale;
+        centerZ -= dy * gui() * scale;
+        return true;
+    }
+
+    @Override public boolean mouseScrolled(double x, double y, double sideways, double notches) {
+        if (x > width - SIDE - GAP) {
+            scroll -= (int) (notches * ROW);
+            return true;
+        }
+        if (!onMap(x, y)) return super.mouseScrolled(x, y, sideways, notches);
+        zoom(-notches, x, y);
+        return true;
+    }
+
+    @Override public boolean keyPressed(int key, int scan, int modifiers) {
+        if (land != null && getFocused() == friend) {
+            if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) addFriend();
+            else if (key != GLFW.GLFW_KEY_ESCAPE) friend.keyPressed(key, scan, modifiers);
+            return key == GLFW.GLFW_KEY_ESCAPE ? super.keyPressed(key, scan, modifiers) : true;       // the letter M types instead of closing the map
+        }
+        if (super.keyPressed(key, scan, modifiers)) return true;
+        if (!Keys.MAP.getKey().equals(InputConstants.getKey(key, scan))) return false;
+        onClose();
+        return true;
+    }
+
+    /** For tests: the centre, the zoom, and whether all that should show has shown. */
+    public void view(double x, double z, double blocksPerDot) {
+        goTo(x, z);
+        scale = blocksPerDot;
+    }
+
+    public double median() {
+        int n = Math.min(frames, times.length);
+        long[] t = Arrays.copyOf(times, n);
+        Arrays.sort(t);
+        return n == 0 ? 0 : t[n / 2] / 1e6;
+    }
+
+    public double screenAt(double block, boolean x) { return x ? screenX(block) : screenY(block); }
+    public double middleX() { return centerX; }
+    public boolean idle() { return frames > 5 && tiles.idle(); }
+    public int textures() { return tiles.textures(); }
+
+    public String stats() {
+        int n = Math.min(frames, times.length);
+        long[] t = Arrays.copyOf(times, n);
+        Arrays.sort(t);
+        return n == 0 ? "" : String.format(Locale.ROOT, "world map: %.3f ms per frame at median, %.3f at 99%%, %d tiles", t[n / 2] / 1e6, t[(int) (n * .99)] / 1e6, textures());
+    }
+}
