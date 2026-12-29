@@ -173,5 +173,11 @@
   "binnacle.configuration.allow_sharing": "Permitir enviar lugares",
   "binnacle.configuration.allow_sharing.tooltip": "Un jugador puede enviar un marcador a otro. El servidor lo entrega y no guarda nada.",
   "binnacle.share.new": "Guarda el punto antes de enviarlo.",
-  "binnacle.share.far": "Este lugar está fuera del mundo."
+  "binnacle.share.far": "Este lugar está fuera del mundo.",
+  "key.binnacle.list": "Abrir la lista de puntos",
+  "binnacle.marks.all": "Todas las dimensiones",
+  "binnacle.marks.change": "Cambiar",
+  "binnacle.marks.on_map": "En el mapa",
+  "binnacle.marks.close": "Cerrar",
+  "binnacle.marks.empty": "Aún no hay puntos."
 }

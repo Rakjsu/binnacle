@@ -43,6 +43,20 @@ public final class Atlas {
         return Column.seen(c) ? Column.y(c) : null;
     }
 
+    /** The middle of what was seen in this region, leaving out the void, or null. */
+    public int[] middle(int rx, int rz) {
+        Region r = store.look(rx, rz);
+        if (r == null) return null;
+        long x = 0, z = 0;
+        int n = 0;
+        for (int i = 0; i < r.columns.length; i++) if (Column.seen(r.columns[i])) {
+            x += i & 511;
+            z += i >> 9;
+            n++;
+        }
+        return n == 0 ? null : new int[] {(rx << 9) + (int) (x / n), (rz << 9) + (int) (z / n)};
+    }
+
     /** Paints a piece, which must fit inside a single region. */
     public Patch paint(int x, int z, int w, int h) {
         int rx = x >> 9, rz = z >> 9;

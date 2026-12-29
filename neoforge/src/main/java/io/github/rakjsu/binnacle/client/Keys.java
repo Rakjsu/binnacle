@@ -9,10 +9,13 @@ import net.minecraft.client.player.LocalPlayer;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
+import net.neoforged.neoforge.client.settings.KeyModifier;
 import org.lwjgl.glfw.GLFW;
 
 public final class Keys {
-    public static final KeyMapping MAP = key("map", GLFW.GLFW_KEY_M), MARK = key("mark", Neighbours.markKey()), ZOOM = key("zoom", GLFW.GLFW_KEY_Z), HIDE = key("hide", GLFW.GLFW_KEY_UNKNOWN), CAVES = key("caves", GLFW.GLFW_KEY_UNKNOWN);
+    public static final KeyMapping MAP = key("map", GLFW.GLFW_KEY_M), MARK = key("mark", Neighbours.markKey()), ZOOM = key("zoom", GLFW.GLFW_KEY_Z), HIDE = key("hide", GLFW.GLFW_KEY_UNKNOWN), CAVES = key("caves", GLFW.GLFW_KEY_UNKNOWN),
+        // the key that makes a waypoint, with Shift, lists them all
+        LIST = new KeyMapping("key." + Binnacle.ID + ".list", KeyConflictContext.IN_GAME, KeyModifier.SHIFT, InputConstants.Type.KEYSYM, Neighbours.markKey(), "key.categories." + Binnacle.ID);
 
     private Keys() {}
 
@@ -23,6 +26,7 @@ public final class Keys {
     public static void register(RegisterKeyMappingsEvent e) {
         e.register(MAP);
         e.register(MARK);
+        e.register(LIST);
         e.register(ZOOM);
         e.register(HIDE);
         e.register(CAVES);
@@ -52,6 +56,7 @@ public final class Keys {
             LocalPlayer p = Minecraft.getInstance().player;
             if (p != null && MapSession.current() != null && !Screen.hasControlDown()) Minecraft.getInstance().setScreen(new WaypointScreen(null, null, Marks.fresh(p.getBlockX(), p.getBlockY(), p.getBlockZ())));
         }
+        while (LIST.consumeClick()) if (MapSession.current() != null && Minecraft.getInstance().screen == null) Minecraft.getInstance().setScreen(new MarksScreen());
         while (ZOOM.consumeClick()) Settings.nextZoom();
         while (CAVES.consumeClick()) {
             Settings.CAVES.set(!Settings.CAVES.get());

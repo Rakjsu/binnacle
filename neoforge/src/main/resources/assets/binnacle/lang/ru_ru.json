@@ -173,5 +173,11 @@
   "binnacle.configuration.allow_sharing": "Разрешить отправку мест",
   "binnacle.configuration.allow_sharing.tooltip": "Игрок может отправить маркер другому. Сервер передаёт его и ничего не хранит.",
   "binnacle.share.new": "Сначала сохраните маркер.",
-  "binnacle.share.far": "Это место за пределами мира."
+  "binnacle.share.far": "Это место за пределами мира.",
+  "key.binnacle.list": "Открыть список маркеров",
+  "binnacle.marks.all": "Все измерения",
+  "binnacle.marks.change": "Изменить",
+  "binnacle.marks.on_map": "На карте",
+  "binnacle.marks.close": "Закрыть",
+  "binnacle.marks.empty": "Маркеров пока нет."
 }

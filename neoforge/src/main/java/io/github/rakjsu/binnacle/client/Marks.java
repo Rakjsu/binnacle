@@ -18,6 +18,8 @@ public final class Marks {
     private static Path file;
     private static Waypoints marks = new Waypoints();
     private static boolean dead, unread;
+    /** Goes up with every change, for whoever keeps a list made from these. */
+    static int version;
 
     private Marks() {}
 
@@ -66,6 +68,7 @@ public final class Marks {
         if (file == null) return;
         boolean known = read();
         how.accept(marks);
+        version++;
         if (!known) return;
         Path to = file;
         String text = marks.text();
@@ -79,9 +82,11 @@ public final class Marks {
     }
 
     /** A new waypoint here, with a name and colour not used yet. */
-    static Waypoint fresh(int x, int y, int z) {
+    static Waypoint fresh(int x, int y, int z) { return fresh(x, y, z, here()); }
+
+    static Waypoint fresh(int x, int y, int z, String dimension) {
         int n = (int) marks.all().stream().filter(w -> !w.death()).count();
-        return new Waypoint(I18n.get("binnacle.waypoint.new_name", n + 1), Waypoint.COLORS[n % (Waypoint.COLORS.length - 1)], x, y, z, here(), true, false);
+        return new Waypoint(I18n.get("binnacle.waypoint.new_name", n + 1), Waypoint.COLORS[n % (Waypoint.COLORS.length - 1)], x, y, z, dimension, true, false);
     }
 
     static void tick(LocalPlayer p) {

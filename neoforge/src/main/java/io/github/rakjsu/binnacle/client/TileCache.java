@@ -46,7 +46,7 @@ final class TileCache implements AutoCloseable {
     private final long repaint;
     private int asking, textures, revision;
     private long frame;
-    private boolean closed;
+    private volatile boolean closed;
 
     /** @param painter who paints now: the surface, or the caves at the height chosen at that moment */
     TileCache(MapSession session, boolean caves, Supplier<Function<Atlas, Painter>> painter) {
@@ -111,6 +111,7 @@ final class TileCache implements AutoCloseable {
         int now = revision, side = Tiles.side(t.level);
         Function<Atlas, Painter> who = painter.get();
         session.ask(a -> {
+            if (closed) return List.<Part>of();       // nobody is looking any more: leave the map thread to who is
             Painter by = who.apply(a);
             List<Part> parts = new ArrayList<>();
             if (some == null) {

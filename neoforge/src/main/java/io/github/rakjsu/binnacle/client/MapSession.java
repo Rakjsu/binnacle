@@ -10,9 +10,14 @@ import io.github.rakjsu.binnacle.core.Names;
 import io.github.rakjsu.binnacle.core.Store;
 import io.github.rakjsu.binnacle.land.LandView;
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
+import java.io.IOException;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -365,6 +370,38 @@ public final class MapSession {
 
     /** Asks the map something, on its thread. */
     public <T> CompletableFuture<T> ask(Function<Atlas, T> question) { return CompletableFuture.supplyAsync(() -> question.apply(atlas), THREAD); }
+
+    /** Another dimension of this world, only to look at. Its tiles read the disk and never write. */
+    Atlas elsewhere(String dimension) { return new Atlas(new Store(folder(dimension), BLOCKS, BIOMES, 1, Binnacle.LOG::warn), COLORS); }
+
+    private Path folder(String dimension) { return dir.resolveSibling(safe(dimension)); }
+
+    /** Is there a map of this dimension? */
+    boolean visited(String dimension) { return visited.computeIfAbsent(dimension, d -> Files.isDirectory(folder(d))); }
+
+    /** Only going there changes the answer, and that starts another session. */
+    private final Map<String, Boolean> visited = new HashMap<>();
+
+    /** The middle of the most explored piece of that dimension, or null if there is none. */
+    CompletableFuture<int[]> known(String dimension, Atlas there) {
+        Path from = folder(dimension);
+        return CompletableFuture.supplyAsync(() -> {
+            int[] best = null;
+            long most = 0;
+            try (DirectoryStream<Path> files = Files.newDirectoryStream(from, "r.*.bin")) {
+                for (Path f : files) {
+                    String[] p = f.getFileName().toString().split("\\.");
+                    long size = Files.size(f);
+                    if (p.length != 4 || size <= most || !p[1].matches("-?\\d{1,6}") || !p[2].matches("-?\\d{1,6}")) continue;
+                    most = size;
+                    best = new int[] {Integer.parseInt(p[1]), Integer.parseInt(p[2])};
+                }
+            } catch (IOException e) {
+                return null;        // never been there
+            }
+            return best == null ? null : there.middle(best[0], best[1]);
+        }, THREAD);
+    }
 
     Caves caves() { return caves; }
 

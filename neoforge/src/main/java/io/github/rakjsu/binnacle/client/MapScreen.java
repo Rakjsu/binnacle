@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import io.github.rakjsu.binnacle.Binnacle;
+import io.github.rakjsu.binnacle.core.Atlas;
 import io.github.rakjsu.binnacle.core.Labels;
 import io.github.rakjsu.binnacle.core.Offers;
 import io.github.rakjsu.binnacle.core.Tiles;
@@ -18,13 +19,14 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
@@ -45,6 +47,10 @@ public final class MapScreen extends Screen {
     private EditBox friend;
     private static final String[] HOW = {"paint", "erase", "keep", "pan"};
     private int howLines;
+    /** The dimension on the map, and its pictures when it is not the player's. */
+    private String shown = Marks.here();
+    private Atlas away;
+    private DimensionBar bar;
     /** The block at the map centre, and how many blocks fit in one real screen dot. */
     double centerX, centerZ, scale = lastScale;
     private boolean follow = true, dragging;
@@ -72,9 +78,42 @@ public final class MapScreen extends Screen {
         if (tiles != null) tiles.close();
         tiles = new TileCache(session, cave, () -> {
             int h = chosen;
-            return cave ? a -> session.caves().at(h) : a -> a.tiles;
+            Atlas other = away;
+            return other != null ? a -> other.tiles : cave ? a -> session.caves().at(h) : a -> a.tiles;
         });
-        session.open(tiles, cave);
+        session.open(away == null ? tiles : null, cave);        // what changes around the player is of no use to another dimension
+    }
+
+    /** Looks at a dimension, at this spot or, without one, at the place that matches the current one. */
+    private void show(String dimension, double[] at) {
+        if (!dimension.equals(shown)) {
+            double from = Dimensions.worth(shown), to = Dimensions.worth(dimension), x = centerX, z = centerZ;
+            shown = dimension;
+            away = dimension.equals(Marks.here()) ? null : session.elsewhere(dimension);
+            cave = away == null && session.inCave();
+            pickedHeight = false;
+            openTiles();
+            rebuildWidgets();
+            if (at == null) {
+                follow = away == null;
+                if (away != null && from > 0 && to > 0) goTo(x * from / to, z * from / to);
+                else if (away != null && !marks().isEmpty()) goTo(marks().getFirst().x() + .5, marks().getFirst().z() + .5);
+                else if (away != null) {
+                    goTo(0, 0);
+                    session.known(dimension, away).thenAcceptAsync(p -> { if (p != null && dimension.equals(shown) && centerX == 0 && centerZ == 0) goTo(p[0], p[1]); }, minecraft);
+                }
+            }
+        }
+        if (at != null) goTo(at[0], at[1]);
+    }
+
+    /** Opens the map right where a waypoint is, in its dimension. */
+    static void openAt(Waypoint w) {
+        if (MapSession.current() == null || w == null) return;
+        MapScreen map = new MapScreen(MapSession.current());
+        Minecraft.getInstance().setScreen(map);
+        if (map.cave) map.cave(false);      // the place may be far from the cave the player is in
+        map.show(w.dimension(), new double[] {w.x() + .5, w.z() + .5});
     }
 
     private void cave(boolean on) {
@@ -143,6 +182,9 @@ public final class MapScreen extends Screen {
 
     @Override public boolean isPauseScreen() { return false; }
 
+    /** Otherwise the game would focus the first button, and Enter would press it instead of answering what was picked. */
+    @Override protected void setInitialFocus() {}
+
     @Override protected void init() {
         x0 = GAP + FRAME;
         y0 = GAP + FRAME;
@@ -152,25 +194,33 @@ public final class MapScreen extends Screen {
         addRenderableWidget(new BrassButton(x1 - 19, y1 - 18, 15, 14, Component.literal("+"), b -> zoom(-1, (x0 + x1) / 2.0, (y0 + y1) / 2.0)));
         int right = width - GAP - 10, left = width - SIDE - GAP + 10;
         int y = height - GAP - (tall() ? 82 : 12) - 18;
+        bar = null;
         if (land != null) {
             landButtons(left, right, y);
             return;
         }
+        List<String> all = Dimensions.onMap(session, shown);
+        var names = Dimensions.names(all);
+        if (all.size() > 1) bar = new DimensionBar(this::addRenderableWidget, x0 + 4, y0 + 4, Math.min(140, x1 - x0 - 40), y1 - 24, all.stream().map(d -> new DimensionBar.Item(d, names.get(d), -1)).toList(), shown, place(), d -> {
+            picked = null;
+            scroll = 0;
+            int button = children().indexOf(getFocused());
+            show(d, null);
+            if (button >= 0) setFocused(children().get(button));        // going on with the keyboard
+        });
         addRenderableWidget(new BrassButton(left, y, right - left, 16, Component.translatable("binnacle.map.settings"), b -> ModList.get().getModContainerById(Binnacle.ID).ifPresent(m -> minecraft.setScreen(new ConfigurationScreen(m, this)))));
-        addRenderableWidget(new BrassButton(left, y - 19, right - left, 16, Component.translatable("binnacle.map.center"), b -> {
-            follow = true;
-            pickedHeight = false;
-        }));
+        addRenderableWidget(new BrassButton(left, y - 19, right - left, 16, Component.translatable("binnacle.map.center"), b -> home()));
         addRenderableWidget(new BrassButton(left, y - 38, right - left, 16, Component.translatable("binnacle.map.new"), b -> {
             LocalPlayer p = minecraft.player;
-            minecraft.setScreen(new WaypointScreen(this, null, Marks.fresh(p.getBlockX(), p.getBlockY(), p.getBlockZ())));
+            if (away != null) create((x0 + x1) / 2.0, (y0 + y1) / 2.0);       // the player is not there: the middle of the map
+            else minecraft.setScreen(new WaypointScreen(this, null, Marks.fresh(p.getBlockX(), p.getBlockY(), p.getBlockZ())));
         }));
         int next = y - 57;
-        if (cavesAllowed()) {
+        if (cavesAllowed() && away == null) {
             addRenderableWidget(new BrassButton(left, next, right - left, 16, Component.translatable(cave ? "binnacle.map.surface" : "binnacle.map.caves"), b -> cave(!cave)));
             next -= 19;
         }
-        if (LandView.on) {
+        if (LandView.on && away == null) {
             addRenderableWidget(new BrassButton(left, next, right - left, 16, Component.translatable("binnacle.land"), b -> land(true)));
             next -= 19;
         }
@@ -178,7 +228,13 @@ public final class MapScreen extends Screen {
         listBottom = next + 15;
     }
 
-    private String fit(String text, int wide) { return font.width(text) <= wide ? text : font.plainSubstrByWidth(text, wide - font.width("…")) + "…"; }
+    private void home() {
+        if (away != null) show(Marks.here(), null);
+        follow = true;
+        pickedHeight = false;
+    }
+
+    private String fit(String text, int wide) { return DimensionBar.fit(font, text, wide); }
 
     private void land(boolean on) {
         if (land != null) land.close();
@@ -280,7 +336,7 @@ public final class MapScreen extends Screen {
     private void zoom(double notches, double mouseX, double mouseY) {
         double bx = blockX(mouseX), bz = blockZ(mouseY);
         scale = Mth.clamp(scale * Math.pow(1.35, notches), NEAREST, FARTHEST);
-        if (follow) return;
+        if (follow && away == null) return;
         centerX += bx - blockX(mouseX);
         centerZ += bz - blockZ(mouseY);
     }
@@ -301,8 +357,11 @@ public final class MapScreen extends Screen {
             return;
         }
         long start = System.nanoTime();
+        boolean list = bar != null && bar.open();
+        int pointerX = mouseX, pointerY = mouseY;
+        if (list) mouseX = mouseY = -1;      // the open list covers what is below
         double px = Mth.lerp(part, p.xo, p.getX()), pz = Mth.lerp(part, p.zo, p.getZ());
-        if (follow) {
+        if (follow && away == null) {
             centerX = px;
             centerZ = pz;
         }
@@ -324,12 +383,12 @@ public final class MapScreen extends Screen {
         terrain(g);
         if (land != null) land.draw(g);
         Art.Pieces over = new Art.Pieces(g);
-        if (land == null) creatures(over, part);
+        if (land == null && away == null) creatures(over, part);
         double ax = screenX(px), ay = screenY(pz);
-        Art.arrow(over, (float) Mth.clamp(ax, x0 + 5, x1 - 5), (float) Mth.clamp(ay, y0 + 5, y1 - 5), p.getViewYRot(part), 6);
+        if (away == null) Art.arrow(over, (float) Mth.clamp(ax, x0 + 5, x1 - 5), (float) Mth.clamp(ay, y0 + 5, y1 - 5), p.getViewYRot(part), 6);
         labels(over, mouseX, mouseY);
         over.draw();
-        if (land == null && scale <= CROWD) for (Creatures.Spot who : Creatures.all()) if (who.kind() == Creatures.Kind.PLAYER && (!cave || Creatures.near(who, chosen))) {
+        if (land == null && away == null && scale <= CROWD) for (Creatures.Spot who : Creatures.all()) if (who.kind() == Creatures.Kind.PLAYER && (!cave || Creatures.near(who, chosen))) {
             float fx = (float) screenX(who.x(part)), fy = (float) screenY(who.z(part));
             if (onMap(fx, fy)) Creatures.face(g, who, fx, fy);
         }
@@ -339,6 +398,8 @@ public final class MapScreen extends Screen {
         g.disableScissor();
         side(g, mouseX, mouseY);
         for (var w : renderables) w.render(g, mouseX, mouseY, part);
+        String cut = bar == null ? null : bar.draw(g, pointerX, pointerY);
+        if (cut != null) g.renderTooltip(font, Component.literal(cut), pointerX, pointerY);
         times[frames++ & times.length - 1] = System.nanoTime() - start;
     }
 
@@ -391,9 +452,9 @@ public final class MapScreen extends Screen {
             }
     }
 
-    /** The waypoints of this dimension, in list order. */
+    /** The waypoints of the dimension on the map, in list order. */
     private List<Waypoint> marks() {
-        String here = Marks.here();
+        String here = shown;
         return Marks.all().stream().filter(w -> w.dimension().equals(here)).toList();
     }
 
@@ -444,7 +505,7 @@ public final class MapScreen extends Screen {
                 Offers.Offer o = all.get(i);
                 int y = top + HEAD + i * CARD;
                 g.drawString(font, fit(o.place().name(), wide - 24), left + 20, y + 3, Art.CREAM, false);
-                String where = o.place().dimension().equals(Marks.here()) ? (int) o.place().distance(me.getX(), me.getY(), me.getZ()) + " m" : dimension(ResourceLocation.parse(o.place().dimension())).getString();
+                String where = o.place().dimension().equals(Marks.here()) ? (int) o.place().distance(me.getX(), me.getY(), me.getZ()) + " m" : Dimensions.name(o.place().dimension());
                 g.drawString(font, fit(o.sender(), wide - 24), left + 20, y + 12, Art.CREAM, false);
                 g.drawString(font, fit(where, wide - 24), left + 20, y + 21, Art.DIM, false);
                 for (int k = 0; k < 2; k++) {
@@ -462,7 +523,7 @@ public final class MapScreen extends Screen {
         int k = choice(x, y);
         if (button != 0) return true;
         if (k < 0) {
-            if (o.place().dimension().equals(Marks.here())) goTo(o.place().x() + .5, o.place().z() + .5);
+            show(o.place().dimension(), new double[] {o.place().x() + .5, o.place().z() + .5});
         } else if (System.currentTimeMillis() - Sharing.moved > 300) {      // another card slid under the pointer: the click was meant for the one before
             Sharing.answer(o, k == 0);
         }
@@ -470,7 +531,7 @@ public final class MapScreen extends Screen {
     }
 
     private List<Offers.Offer> offersHere() {
-        String here = Marks.here();
+        String here = shown;
         return Sharing.offers().stream().filter(o -> o.place().dimension().equals(here)).toList();
     }
 
@@ -497,10 +558,12 @@ public final class MapScreen extends Screen {
 
     /** New waypoint at the pointer. Height comes from the map; if unknown, the player's is used. */
     private void create(double mouseX, double mouseY) {
-        int bx = Mth.floor(blockX(mouseX)), bz = Mth.floor(blockZ(mouseY)), y = minecraft.player.getBlockY();
+        int bx = Mth.floor(blockX(mouseX)), bz = Mth.floor(blockZ(mouseY)), y = away != null ? 64 : minecraft.player.getBlockY();
         int from = chosen;
-        (cave ? session.askCaves(c -> c.heightAt(bx, bz, from)) : session.ask(a -> a.heightAt(bx, bz))).thenAcceptAsync(h -> {
-            if (minecraft.screen == this) minecraft.setScreen(new WaypointScreen(this, null, Marks.fresh(bx, h == null ? y : h + 1, bz)));
+        Atlas other = away;
+        String dimension = shown;
+        (cave ? session.askCaves(c -> c.heightAt(bx, bz, from)) : session.ask(a -> (other != null ? other : a).heightAt(bx, bz))).thenAcceptAsync(h -> {
+            if (minecraft.screen == this) minecraft.setScreen(new WaypointScreen(this, null, Marks.fresh(bx, h == null ? y : h + 1, bz, dimension)));
         }, minecraft);
     }
 
@@ -524,14 +587,15 @@ public final class MapScreen extends Screen {
     private int underX = Integer.MIN_VALUE, underZ;
 
     private void labels(Art.Pieces p, int mouseX, int mouseY) {
-        int bx = onMap(mouseX, mouseY) ? Mth.floor(blockX(mouseX)) : minecraft.player.getBlockX(), bz = onMap(mouseX, mouseY) ? Mth.floor(blockZ(mouseY)) : minecraft.player.getBlockZ();
+        boolean on = onMap(mouseX, mouseY);
+        int bx = on ? Mth.floor(blockX(mouseX)) : away != null ? Mth.floor(centerX) : minecraft.player.getBlockX(), bz = on ? Mth.floor(blockZ(mouseY)) : away != null ? Mth.floor(centerZ) : minecraft.player.getBlockZ();
         if (bx != underX || bz != underZ) {
             underX = bx;
             underZ = bz;
             under = bx + "  " + bz;
         }
         Art.plaque(p, x0 + 4, y1 - 18, font.width(under) + 11, 14);
-        Art.plaque(p, x0 + 4, y0 + 4, font.width(place()) + 11, 14);
+        if (bar == null) Art.plaque(p, x0 + 4, y0 + 4, font.width(place()) + 11, 14);
         tags.clear();
         room.clear();
         // the one being pointed at always gets its name
@@ -578,15 +642,13 @@ public final class MapScreen extends Screen {
 
     private Component place() { return cave ? Component.translatable("binnacle.map.place_caves", dimension()) : dimension(); }
 
-    private Component dimension() { return dimension(minecraft.level.dimension().location()); }
-
-    private static Component dimension(ResourceLocation id) { return Component.translatableWithFallback(id.toLanguageKey("dimension"), id.getPath()); }
+    private Component dimension() { return Component.literal(Dimensions.name(shown)); }
 
     private void texts(GuiGraphics g, int mouseX, int mouseY) {
         g.drawManaged(() -> {
             g.drawString(font, under, x0 + 10, y1 - 15, Art.CREAM, false);
-            g.drawString(font, place(), x0 + 10, y0 + 7, Art.CREAM, false);
-            if (land == null && scale <= CROWD) for (Creatures.Spot who : Creatures.all()) if (who.kind() == Creatures.Kind.PLAYER && (!cave || Creatures.near(who, chosen))) {
+            if (bar == null) g.drawString(font, place(), x0 + 10, y0 + 7, Art.CREAM, false);
+            if (land == null && away == null && scale <= CROWD) for (Creatures.Spot who : Creatures.all()) if (who.kind() == Creatures.Kind.PLAYER && (!cave || Creatures.near(who, chosen))) {
                 float x = (float) screenX(who.x(1)), y = (float) screenY(who.z(1));
                 if (onMap(x, y)) g.drawString(font, who.who().getName(), Math.round(x - (font.width(who.who().getName()) + 9) / 2f) + 5, Math.round(y + 7) + 2, Art.CREAM, false);
             }
@@ -623,16 +685,21 @@ public final class MapScreen extends Screen {
                 Waypoint w = all.get(i);
                 int y = listTop + down + i * ROW - scroll, color = w.visible() ? Art.CREAM : Art.DIM;
                 g.drawString(font, fit(w.name(), SIDE - 44), left + 30, y + 2, color, false);
-                g.drawString(font, (int) w.distance(p.getX(), p.getY(), p.getZ()) + " m", left + 30, y + 11, Art.DIM, false);
+                g.drawString(font, away == null ? (int) w.distance(p.getX(), p.getY(), p.getZ()) + " m" : fit(w.x() + "  " + w.z(), SIDE - 54), left + 30, y + 11, Art.DIM, false);
                 g.drawString(font, "...", left + SIDE - 22, y + 10, Art.GOLD, false);
             }
         });
         if (all.isEmpty()) g.drawWordWrap(font, Component.translatable("binnacle.map.empty"), left + 12, listTop + down + 2 - scroll, SIDE - 24, Art.DIM);
         g.disableScissor();
-        if (lit != null && row(mouseX, mouseY) != null) setTooltipForNextRenderPass(Component.translatable("binnacle.map.row_hint"));
+        Waypoint over = row(mouseX, mouseY);
+        if (over != null) setTooltipForNextRenderPass(Tooltip.splitTooltip(minecraft, Component.literal(over.name() + "\n" + over.x() + "  " + over.y() + "  " + over.z() + "\n").append(Component.translatable("binnacle.map.row_hint"))));
     }
 
     @Override public boolean mouseClicked(double x, double y, int button) {
+        if (bar != null && bar.open()) {
+            bar.click(x, y);
+            return true;
+        }
         if (super.mouseClicked(x, y, button) || getChildAt(x, y).isPresent()) return true;       // a right click on a button does not count for the map below
         if (land != null) {
             int i = friendRow(x, y);
@@ -687,6 +754,10 @@ public final class MapScreen extends Screen {
     }
 
     @Override public boolean mouseScrolled(double x, double y, double sideways, double notches) {
+        if (bar != null && bar.open()) {
+            bar.scroll(notches);
+            return true;
+        }
         if (x > width - SIDE - GAP) {
             scroll -= (int) (notches * ROW);
             return true;
@@ -701,6 +772,10 @@ public final class MapScreen extends Screen {
     }
 
     @Override public boolean keyPressed(int key, int scan, int modifiers) {
+        if (bar != null && bar.open()) {
+            bar.key(key);
+            return true;
+        }
         if (land != null && getFocused() == friend) {
             if (key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) addFriend();
             else if (key != GLFW.GLFW_KEY_ESCAPE) friend.keyPressed(key, scan, modifiers);
@@ -733,10 +808,7 @@ public final class MapScreen extends Screen {
             case GLFW.GLFW_KEY_DOWN -> goTo(centerX, centerZ + step);
             case GLFW.GLFW_KEY_EQUAL, GLFW.GLFW_KEY_KP_ADD -> zoom(-1, (x0 + x1) / 2.0, (y0 + y1) / 2.0);
             case GLFW.GLFW_KEY_MINUS, GLFW.GLFW_KEY_KP_SUBTRACT -> zoom(1, (x0 + x1) / 2.0, (y0 + y1) / 2.0);
-            case GLFW.GLFW_KEY_HOME -> {
-                follow = true;
-                pickedHeight = false;
-            }
+            case GLFW.GLFW_KEY_HOME -> home();
             case GLFW.GLFW_KEY_PAGE_UP, GLFW.GLFW_KEY_PAGE_DOWN -> { return land == null && pick(key == GLFW.GLFW_KEY_PAGE_DOWN ? 1 : -1); }
             case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> { return land == null && getFocused() == null && answer(true); }
             case GLFW.GLFW_KEY_DELETE -> { return land == null && getFocused() == null && answer(false); }
@@ -756,7 +828,7 @@ public final class MapScreen extends Screen {
         picked = all.get(pickedAt);
         setFocused(null);       // so that Enter is for what was picked, and not for a button
         Waypoint w = picked instanceof Offers.Offer o ? o.place() : (Waypoint) picked;
-        if (w.dimension().equals(Marks.here())) goTo(w.x() + .5, w.z() + .5);
+        show(w.dimension(), new double[] {w.x() + .5, w.z() + .5});
         int offers = Sharing.offers().size(), top = pickedAt < offers ? HEAD + pickedAt * CARD : offersHigh() + (pickedAt - offers) * ROW, high = pickedAt < offers ? CARD : ROW;
         scroll = Mth.clamp(scroll, top + high - (listBottom - listTop), top);
         return true;
@@ -787,6 +859,9 @@ public final class MapScreen extends Screen {
         return n == 0 ? 0 : t[n / 2] / 1e6;
     }
 
+    public String shownDimension() { return shown; }
+    public int choices() { return bar == null ? 0 : bar.size(); }
+    public void look(String dimension) { show(dimension, null); }
     public boolean caves() { return cave; }
     public int chosenHeight() { return chosen; }
     public double lineAt(int h) { return lineY(h); }

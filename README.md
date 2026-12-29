@@ -19,7 +19,7 @@ Creatures and players show up too, but **only the ones you could see yourself**.
 <img src="docs/page/head-map.png" width="880" alt="Everything you explored">
 <img src="docs/page/map.png" width="880" alt="The world map around the player, with creatures">
 
-Press `M`. The map keeps every place you have been, with relief, from single blocks to whole regions. Other dimensions have their own. It also works from the keyboard: arrows, `+` and `-`, `Page Up` and `Page Down` for the list, `Enter`, and `Home` to go back to you.
+Press `M`. The map keeps every place you have been, with relief, from single blocks to whole regions. Other dimensions have their own: click the name at the top left to look at any you visited, wherever you are. It also works from the keyboard: arrows, `+` and `-`, `Page Up` and `Page Down` for the list, `Enter`, and `Home` to go back to you.
 
 <img src="docs/page/nether.png" width="880" alt="The Nether on the world map">
 
@@ -33,7 +33,7 @@ It is **not an x-ray**: only floors you could walk to from where you stand show 
 <img src="docs/page/head-waypoints.png" width="880" alt="Waypoints that wait for you">
 <img src="docs/page/waypoints.png" width="880" alt="Two waypoints seen in the world, one with its name and distance">
 
-Press `B` where you stand, or right-click the map. They show on the minimap, on the world map and in the world itself. The place of your last death is marked for you.
+Press `B` where you stand, or right-click the map. They show on the minimap, on the world map and in the world itself. The place of your last death is marked for you. `Shift` + `B` lists the waypoints of every dimension: filter, hide, edit or open the map right there.
 
 <img src="docs/page/share.png" width="880" alt="Places other players sent, waiting on the world map, each with Keep and Refuse">
 

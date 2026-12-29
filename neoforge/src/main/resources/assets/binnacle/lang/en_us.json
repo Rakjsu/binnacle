@@ -173,5 +173,11 @@
   "binnacle.configuration.allow_sharing": "Allow sending places",
   "binnacle.configuration.allow_sharing.tooltip": "A player may send a waypoint to another. The server passes it on and keeps nothing.",
   "binnacle.share.new": "Save the waypoint before sending it.",
-  "binnacle.share.far": "This place is outside the world."
+  "binnacle.share.far": "This place is outside the world.",
+  "key.binnacle.list": "Open the waypoint list",
+  "binnacle.marks.all": "All dimensions",
+  "binnacle.marks.change": "Edit",
+  "binnacle.marks.on_map": "On the map",
+  "binnacle.marks.close": "Close",
+  "binnacle.marks.empty": "No waypoints yet."
 }

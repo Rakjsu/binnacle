@@ -173,5 +173,11 @@
   "binnacle.configuration.allow_sharing": "允许发送地点",
   "binnacle.configuration.allow_sharing.tooltip": "玩家可以把路径点发给另一名玩家。服务器只转发，不保存任何内容。",
   "binnacle.share.new": "请先保存路径点再发送。",
-  "binnacle.share.far": "该地点在世界之外。"
+  "binnacle.share.far": "该地点在世界之外。",
+  "key.binnacle.list": "打开路径点列表",
+  "binnacle.marks.all": "所有维度",
+  "binnacle.marks.change": "编辑",
+  "binnacle.marks.on_map": "在地图上",
+  "binnacle.marks.close": "关闭",
+  "binnacle.marks.empty": "还没有路径点。"
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0
+
+- **See other dimensions on the world map.** Click the name at the top left, or its arrows, to look at any dimension you visited or marked. Between the overworld and the Nether it opens at the matching place. Right-click there to make a waypoint from afar. **Back to me** returns.
+- **All your waypoints on one screen.** Press `Shift` with the waypoint key (`Shift` + `B`) to list the waypoints of every dimension: filter, hide, edit, send, or open the map right there.
+- Both lists scroll, for modpacks with dozens of dimensions.
+- Clicking a received place in another dimension now shows that dimension.
+
 ## 0.5.1
 
 - Names on the world map no longer cover one another. From far away only the ones that fit are written; point at a waypoint, in the list or on the map, to see its name.

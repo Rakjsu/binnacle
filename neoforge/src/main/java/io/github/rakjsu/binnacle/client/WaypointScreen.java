@@ -146,6 +146,8 @@ public final class WaypointScreen extends Screen {
         p.draw();
         g.drawString(font, title, left + (W - font.width(title)) / 2, top + 14, Art.GOLD, false);
         g.drawString(font, Component.translatable("binnacle.waypoint.name"), left + 17, top + 29, Art.DIM, false);
+        String where = DimensionBar.fit(font, Dimensions.name(now.dimension()), 130);
+        g.drawString(font, where, left + W - 17 - font.width(where), top + 29, Art.DIM, false);
         for (int i = 0; i < 3; i++) g.drawString(font, "XYZ".substring(i, i + 1), left + 18 + i * STEP, top + 71, Art.DIM, false);
         g.drawString(font, Component.translatable("binnacle.waypoint.color"), left + 17, top + 88, Art.DIM, false);
     }
