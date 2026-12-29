@@ -8,11 +8,13 @@ import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import io.github.rakjsu.binnacle.Binnacle;
+import io.github.rakjsu.binnacle.core.Labels;
 import io.github.rakjsu.binnacle.core.Offers;
 import io.github.rakjsu.binnacle.core.Tiles;
 import io.github.rakjsu.binnacle.core.Waypoint;
 import io.github.rakjsu.binnacle.land.LandNet;
 import io.github.rakjsu.binnacle.land.LandView;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -399,7 +401,7 @@ public final class MapScreen extends Screen {
     private int listTop, listBottom, scroll;
 
     // --- places others sent, above the player's own
-    private static final int CARD = 45, HEAD = 12;
+    private static final int CARD = 54, HEAD = 12;
 
     private static int offersHigh() { return Sharing.offers().isEmpty() ? 0 : 2 * HEAD + Sharing.offers().size() * CARD; }
 
@@ -416,21 +418,21 @@ public final class MapScreen extends Screen {
     private int choice(double x, double y) {
         double in = (y - listTop + scroll - HEAD) % CARD;
         int left = width - SIDE - GAP + 10;
-        return card(x, y) == null || in < 23 || in >= 38 || x < left + 4 || x >= width - GAP - 14 ? -1 : x < left + (SIDE - 20) / 2.0 ? 0 : 1;
+        return card(x, y) == null || in < 32 || in >= 47 || x < left + 4 || x >= width - GAP - 14 ? -1 : x < left + (SIDE - 20) / 2.0 ? 0 : 1;
     }
 
     private void cards(GuiGraphics g, int mouseX, int mouseY) {
         List<Offers.Offer> all = Sharing.offers();
         if (all.isEmpty()) return;
         int left = width - SIDE - GAP + 10, wide = SIDE - 20, half = (wide - 10) / 2, top = listTop - scroll;
-        Offers.Offer lit = card(mouseX, mouseY);
+        Offers.Offer over = card(mouseX, mouseY), lit = over == null && picked instanceof Offers.Offer k ? k : over;
         int button = choice(mouseX, mouseY);
         Art.Pieces p = new Art.Pieces(g);
         for (int i = 0; i < all.size(); i++) {
             int y = top + HEAD + i * CARD;
             Art.box(p, all.get(i) == lit ? Art.Box.ROW_LIT : Art.Box.ROW, left, y, wide, CARD - 3);
             Art.marker(p, left + 10, y + 11.5f, all.get(i).place().color());
-            for (int k = 0; k < 2; k++) Art.box(p, all.get(i) == lit && button == k ? Art.Box.BUTTON_LIT : Art.Box.BUTTON, left + 4 + k * (half + 2), y + 23, half, 15);
+            for (int k = 0; k < 2; k++) Art.box(p, all.get(i) == lit && button == k ? Art.Box.BUTTON_LIT : Art.Box.BUTTON, left + 4 + k * (half + 2), y + 32, half, 15);
         }
         p.draw();
         Component[] words = {Component.translatable("binnacle.share.keep"), Component.translatable("binnacle.share.refuse")};
@@ -443,10 +445,11 @@ public final class MapScreen extends Screen {
                 int y = top + HEAD + i * CARD;
                 g.drawString(font, fit(o.place().name(), wide - 24), left + 20, y + 3, Art.CREAM, false);
                 String where = o.place().dimension().equals(Marks.here()) ? (int) o.place().distance(me.getX(), me.getY(), me.getZ()) + " m" : dimension(ResourceLocation.parse(o.place().dimension())).getString();
-                g.drawString(font, fit(o.sender(), wide - 24 - font.width(", " + where)) + ", " + where, left + 20, y + 12, Art.DIM, false);
+                g.drawString(font, fit(o.sender(), wide - 24), left + 20, y + 12, Art.CREAM, false);
+                g.drawString(font, fit(where, wide - 24), left + 20, y + 21, Art.DIM, false);
                 for (int k = 0; k < 2; k++) {
                     String word = fit(words[k].getString(), half - 4);
-                    g.drawString(font, word, left + 4 + k * (half + 2) + (half - font.width(word) + 1) / 2, y + 27, 0xff2c1c0c, false);
+                    g.drawString(font, word, left + 4 + k * (half + 2) + (half - font.width(word) + 1) / 2, y + 36, 0xff2c1c0c, false);
                 }
             }
         });
@@ -529,22 +532,48 @@ public final class MapScreen extends Screen {
         }
         Art.plaque(p, x0 + 4, y1 - 18, font.width(under) + 11, 14);
         Art.plaque(p, x0 + 4, y0 + 4, font.width(place()) + 11, 14);
+        tags.clear();
+        room.clear();
+        // the one being pointed at always gets its name
+        Waypoint lit = lit(mouseX, mouseY);
+        if (lit != null && lit.visible()) name(lit.name(), lit, 7);
         if (land == null) for (Offers.Offer o : offersHere()) {
             float x = (float) screenX(o.place().x() + .5), y = (float) screenY(o.place().z() + .5);
             if (!onMap(x, y)) continue;
             Art.marker(p, x, y, o.place().color());
             Art.ring(p, x, y);
-            int wide = font.width(o.place().name());
-            Art.plaque(p, Math.round(x - (wide + 9) / 2f), Math.round(y + 11), wide + 9, 12);
+            name(o.place().name(), o.place(), 11);
         }
         for (Waypoint w : marks()) {
             if (!w.visible()) continue;
             float x = (float) screenX(w.x() + .5), y = (float) screenY(w.z() + .5);
             if (x < x0 - 60 || x > x1 + 60 || y < y0 - 20 || y > y1 + 20) continue;
             Art.marker(p, x, y, w.color());
-            int wide = font.width(w.name());
-            Art.plaque(p, Math.round(x - (wide + 9) / 2f), Math.round(y + 7), wide + 9, 12);
+            if (w != lit) name(w.name(), w, 7);
         }
+        for (Tag n : tags) Art.plaque(p, n.x, n.y, n.wide, 12);
+    }
+
+    /** A name that found room on the map. */
+    private record Tag(String name, int x, int y, int wide) {}
+    private final List<Tag> tags = new ArrayList<>();
+    private final Labels room = new Labels();
+
+    /** From far away many places share a spot: only the names that fit are written, and the rest show when pointed at. */
+    private void name(String name, Waypoint at, int below) {
+        float x = (float) screenX(at.x() + .5), y = (float) screenY(at.z() + .5);
+        if (x < x0 - 60 || x > x1 + 60 || y < y0 - 20 || y > y1 + 20) return;
+        int wide = font.width(name) + 9, left = Math.round(x - wide / 2f), top = Math.round(y + below), over = Math.round(y - below) - 12;
+        if (room.fits(left, top, wide, 12)) tags.add(new Tag(name, left, top, wide));
+        else if (room.fits(left, over, wide, 12)) tags.add(new Tag(name, left, over, wide));
+    }
+
+    /** The waypoint under the pointer, in the list or on the map; otherwise, the one picked with the keyboard. */
+    private Waypoint lit(double x, double y) {
+        if (land != null) return null;
+        Waypoint w = row(x, y);
+        if (w == null) w = pointed(x, y);
+        return w != null ? w : picked instanceof Waypoint k && marks().contains(k) ? k : null;
     }
 
     private Component place() { return cave ? Component.translatable("binnacle.map.place_caves", dimension()) : dimension(); }
@@ -561,14 +590,7 @@ public final class MapScreen extends Screen {
                 float x = (float) screenX(who.x(1)), y = (float) screenY(who.z(1));
                 if (onMap(x, y)) g.drawString(font, who.who().getName(), Math.round(x - (font.width(who.who().getName()) + 9) / 2f) + 5, Math.round(y + 7) + 2, Art.CREAM, false);
             }
-            if (land == null) for (Offers.Offer o : offersHere()) {
-                float x = (float) screenX(o.place().x() + .5), y = (float) screenY(o.place().z() + .5);
-                if (onMap(x, y)) g.drawString(font, o.place().name(), Math.round(x - (font.width(o.place().name()) + 9) / 2f) + 5, Math.round(y + 11) + 2, Art.CREAM, false);
-            }
-            for (Waypoint w : marks()) {
-                float x = (float) screenX(w.x() + .5), y = (float) screenY(w.z() + .5);
-                if (w.visible() && x > x0 - 60 && x < x1 + 60 && y > y0 - 20 && y < y1 + 20) g.drawString(font, w.name(), Math.round(x - (font.width(w.name()) + 9) / 2f) + 5, Math.round(y + 7) + 2, Art.CREAM, false);
-            }
+            for (Tag n : tags) g.drawString(font, n.name, n.x + 5, n.y + 2, Art.CREAM, false);
         });
     }
 
@@ -583,8 +605,7 @@ public final class MapScreen extends Screen {
         g.fill(left + 20, GAP + 22, left + SIDE - 20, GAP + 23, 0xff64401a);
         List<Waypoint> all = marks();
         scroll = Mth.clamp(scroll, 0, Math.max(0, offersHigh() + (all.isEmpty() && offersHigh() > 0 ? 40 : all.size() * ROW) - (listBottom - listTop)));
-        Waypoint lit = row(mouseX, mouseY);
-        if (lit == null) lit = pointed(mouseX, mouseY);
+        Waypoint lit = lit(mouseX, mouseY);
         g.enableScissor(left, listTop, left + SIDE, listBottom);
         cards(g, mouseX, mouseY);
         LocalPlayer p = minecraft.player;
@@ -685,9 +706,71 @@ public final class MapScreen extends Screen {
             else if (key != GLFW.GLFW_KEY_ESCAPE) friend.keyPressed(key, scan, modifiers);
             return key == GLFW.GLFW_KEY_ESCAPE ? super.keyPressed(key, scan, modifiers) : true;       // the letter M types instead of closing the map
         }
+        if (!Keys.MAP.getKey().equals(InputConstants.getKey(key, scan)) && steer(key)) return true;
         if (super.keyPressed(key, scan, modifiers)) return true;
         if (!Keys.MAP.getKey().equals(InputConstants.getKey(key, scan))) return false;
         onClose();
+        return true;
+    }
+
+    /** What the keyboard chose in the list: an {@link Offers.Offer}, a {@link Waypoint}, or nothing. */
+    private Object picked;
+    /** Where it was: after it is gone, the next one takes over from there. */
+    private int pickedAt = -1;
+
+    /** The map without a mouse. Tab still walks through the buttons. */
+    private boolean steer(int key) {
+        double step = 40 * gui() * scale;
+        int up = key == GLFW.GLFW_KEY_UP ? 1 : key == GLFW.GLFW_KEY_DOWN ? -1 : 0;
+        if (cave && land == null && up != 0 && hasControlDown()) {
+            height(chosen + 4 * up);
+            return true;
+        }
+        switch (key) {
+            case GLFW.GLFW_KEY_LEFT -> goTo(centerX - step, centerZ);
+            case GLFW.GLFW_KEY_RIGHT -> goTo(centerX + step, centerZ);
+            case GLFW.GLFW_KEY_UP -> goTo(centerX, centerZ - step);
+            case GLFW.GLFW_KEY_DOWN -> goTo(centerX, centerZ + step);
+            case GLFW.GLFW_KEY_EQUAL, GLFW.GLFW_KEY_KP_ADD -> zoom(-1, (x0 + x1) / 2.0, (y0 + y1) / 2.0);
+            case GLFW.GLFW_KEY_MINUS, GLFW.GLFW_KEY_KP_SUBTRACT -> zoom(1, (x0 + x1) / 2.0, (y0 + y1) / 2.0);
+            case GLFW.GLFW_KEY_HOME -> {
+                follow = true;
+                pickedHeight = false;
+            }
+            case GLFW.GLFW_KEY_PAGE_UP, GLFW.GLFW_KEY_PAGE_DOWN -> { return land == null && pick(key == GLFW.GLFW_KEY_PAGE_DOWN ? 1 : -1); }
+            case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> { return land == null && getFocused() == null && answer(true); }
+            case GLFW.GLFW_KEY_DELETE -> { return land == null && getFocused() == null && answer(false); }
+            default -> { return false; }
+        }
+        return true;
+    }
+
+    /** Received places first, then the player's own: the order of the list. */
+    private boolean pick(int by) {
+        List<Object> all = new ArrayList<>(Sharing.offers());
+        all.addAll(marks());
+        if (all.isEmpty()) return true;
+        int at = all.indexOf(picked);
+        if (at < 0) at = pickedAt < 0 ? by > 0 ? -1 : 0 : by > 0 ? pickedAt - 1 : pickedAt;
+        pickedAt = Mth.clamp(at + by, 0, all.size() - 1);
+        picked = all.get(pickedAt);
+        setFocused(null);       // so that Enter is for what was picked, and not for a button
+        Waypoint w = picked instanceof Offers.Offer o ? o.place() : (Waypoint) picked;
+        if (w.dimension().equals(Marks.here())) goTo(w.x() + .5, w.z() + .5);
+        int offers = Sharing.offers().size(), top = pickedAt < offers ? HEAD + pickedAt * CARD : offersHigh() + (pickedAt - offers) * ROW, high = pickedAt < offers ? CARD : ROW;
+        scroll = Mth.clamp(scroll, top + high - (listBottom - listTop), top);
+        return true;
+    }
+
+    /** Enter keeps a received place or opens a waypoint; Delete only refuses a received one. */
+    private boolean answer(boolean yes) {
+        if (picked instanceof Offers.Offer o && Sharing.offers().contains(o)) {
+            Sharing.answer(o, yes);
+            picked = null;
+            return true;
+        }
+        if (!yes || !(picked instanceof Waypoint w) || !marks().contains(w)) return false;
+        edit(w);
         return true;
     }
 
@@ -710,6 +793,9 @@ public final class MapScreen extends Screen {
     public double lineX() { return x1 - 15; }
     public double screenAt(double block, boolean x) { return x ? screenX(block) : screenY(block); }
     public double middleX() { return centerX; }
+    public double middleZ() { return centerZ; }
+    public double zoomed() { return scale; }
+    public List<String> names() { return tags.stream().map(Tag::name).toList(); }
     public boolean idle() { return frames > 5 && tiles.idle(); }
     public int textures() { return tiles.textures(); }
 

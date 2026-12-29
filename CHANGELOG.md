@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+- Names on the world map no longer cover one another. From far away only the ones that fit are written; point at a waypoint, in the list or on the map, to see its name.
+- The world map works without a mouse: arrows move it, `+` and `-` zoom, `Page Up` and `Page Down` walk through the list, `Enter` opens a waypoint or keeps a received place, `Delete` refuses a received place, and `Home` goes back to you. In caves, `Ctrl` with the up and down arrows changes the height.
+- Received places show who sent them and where they are on separate lines, so neither is cut short.
+
 ## 0.5.0
 
 **Send a waypoint to another player.**

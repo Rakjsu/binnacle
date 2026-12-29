@@ -19,7 +19,7 @@ Creatures and players show up too, but **only the ones you could see yourself**.
 <img src="docs/page/head-map.png" width="880" alt="Everything you explored">
 <img src="docs/page/map.png" width="880" alt="The world map around the player, with creatures">
 
-Press `M`. The map keeps every place you have been, with relief, from single blocks to whole regions. Other dimensions have their own.
+Press `M`. The map keeps every place you have been, with relief, from single blocks to whole regions. Other dimensions have their own. It also works from the keyboard: arrows, `+` and `-`, `Page Up` and `Page Down` for the list, `Enter`, and `Home` to go back to you.
 
 <img src="docs/page/nether.png" width="880" alt="The Nether on the world map">
 
